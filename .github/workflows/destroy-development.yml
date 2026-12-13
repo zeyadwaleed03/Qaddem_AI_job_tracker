@@ -1,0 +1,110 @@
+name: Destroy Development
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-development
+  cancel-in-progress: false
+
+jobs:
+  destroy:
+    name: Destroy development infrastructure
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: terraform
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      ADMIN_SSH_IP: ${{ secrets.ADMIN_SSH_IP }}
+      TF_VAR_region: ${{ vars.AWS_REGION }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check required settings
+        working-directory: .
+        run: |
+          for name in AWS_REGION TF_STATE_BUCKET AWS_ROLE_ARN ADMIN_SSH_IP; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Required GitHub variable or secret is missing: $name" >&2
+              exit 1
+            fi
+          done
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.14.0"
+
+      - name: Prepare Terraform SSH ingress variable
+        working-directory: .
+        run: ./scripts/insert_ip.sh --remove-runner
+
+      - name: Initialize Terraform
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=$TF_STATE_BUCKET" \
+            -backend-config="key=development/terraform.tfstate" \
+            -backend-config="region=$AWS_REGION" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+
+      - name: Verify development Terraform state
+        run: |
+          if output="$(aws s3api head-object \
+            --bucket "$TF_STATE_BUCKET" \
+            --key development/terraform.tfstate 2>&1)"; then
+            echo "Development Terraform state exists."
+          elif [[ "$output" == *"(404)"* ]]; then
+            echo "Development Terraform state is absent; refusing to destroy." >&2
+            exit 1
+          else
+            printf 'Could not verify development Terraform state:\n%s\n' "$output" >&2
+            exit 1
+          fi
+
+          if ! state_list="$(terraform state list 2>&1)"; then
+            printf 'Could not read development Terraform state:\n%s\n' "$state_list" >&2
+            exit 1
+          fi
+
+          if ! grep -Fxq 'aws_instance.server' <<< "$state_list"; then
+            printf 'Development Terraform state does not track aws_instance.server; refusing to destroy.\nState resources:\n%s\n' "$state_list" >&2
+            exit 1
+          fi
+
+      - name: Create Terraform destroy plan
+        run: terraform plan -destroy -input=false -out="$RUNNER_TEMP/destroy-development.tfplan"
+
+      - name: Apply Terraform destroy plan
+        run: terraform apply -input=false -auto-approve "$RUNNER_TEMP/destroy-development.tfplan"
+
+      - name: Summarize destruction
+        working-directory: .
+        run: |
+          {
+            echo "## Development infrastructure destroyed"
+            echo "The application resources tracked by \`development/terraform.tfstate\` were destroyed."
+            echo "The Terraform state bucket and bootstrap state were not targeted."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove temporary Terraform files
+        if: always()
+        working-directory: .
+        run: |
+          rm -f -- terraform/terraform.tfvars "$RUNNER_TEMP/destroy-development.tfplan"
