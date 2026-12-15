@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       create_infrastructure:
-        description: Allow creating infrastructure only when application state is absent
+        description: Allow creating infrastructure only when application state is absent or empty
         type: boolean
         required: true
         default: false
@@ -100,8 +100,14 @@ jobs:
 
             if grep -Fxq 'aws_instance.server' <<< "$state_list"; then
               echo "Terraform state exists and tracks aws_instance.server."
+            elif [[ -z "$state_list" ]]; then
+              if [[ "$CREATE_INFRASTRUCTURE" != "true" ]]; then
+                echo "Application state exists but is empty, as after a successful destroy. For intentional recreation, re-run with create_infrastructure checked." >&2
+                exit 1
+              fi
+              echo "Application state is empty; infrastructure recreation was explicitly confirmed."
             else
-              printf 'Terraform state exists but does not track aws_instance.server. Restore or migrate the existing state before deployment.\nState resources:\n%s\n' "$state_list" >&2
+              printf 'Terraform state is non-empty but does not track aws_instance.server. Restore or migrate the correct state before deployment.\nState resources:\n%s\n' "$state_list" >&2
               exit 1
             fi
           elif [[ "$output" == *"(404)"* ]]; then

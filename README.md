@@ -66,7 +66,7 @@ Read [Terraform setup and state guidance](terraform/README.md) before provisioni
 1. Configure AWS credentials and the repository's Terraform backend as described in the Terraform setup guide.
 2. Ensure the application Terraform state has been migrated and verified before operating on an existing environment.
 3. Configure `terraform/terraform.tfvars` and `vm-track/scripts/.env` from their `.example` files. Use your own SSH `/32`, key path, DuckDNS token/domain, and Let's Encrypt email. Never commit the populated files. If you have an existing ignored `scripts/.env`, it is intentionally left in place; manually move your own local configuration to `vm-track/scripts/.env` or recreate it from the example and transfer the values locally.
-4. For a new environment, follow the Terraform setup guide's creation procedure. For an existing environment, inspect the state and plan before making changes.
+4. For a new environment, follow the Terraform setup guide's creation procedure. For an existing environment, inspect the state and plan before making changes. After an intentional destroy, Terraform can retain an empty state object; re-run `Deploy Development` with `create_infrastructure` checked to explicitly confirm recreation. The workflow permits creation only for absent or empty application state and still rejects unexpected non-empty state.
 5. Review the Terraform plan, resource scope, and expected AWS charges before any apply. Terraform must provision the EC2 instance before Ansible can configure it.
 6. Run `./vm-track/scripts/ansible_exec.sh` from the repository root to configure and deploy an already-provisioned EC2 instance; the script does not create AWS infrastructure.
 
