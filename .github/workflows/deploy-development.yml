@@ -63,8 +63,8 @@ jobs:
             printf 'LETSENCRYPT_EMAIL=%q\n' "$LETSENCRYPT_EMAIL"
             printf 'ANSIBLE_USER=%q\n' "${ANSIBLE_USER:-ubuntu}"
             printf 'ANSIBLE_SSH_PRIVATE_KEY_FILE=%q\n' "$key_file"
-          } > scripts/.env
-          chmod 600 scripts/.env
+          } > vm-track/scripts/.env
+          chmod 600 vm-track/scripts/.env
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -124,7 +124,7 @@ jobs:
       - name: Insert admin and runner IPs
         id: ingress
         working-directory: .
-        run: ./scripts/insert_ip.sh
+        run: ./vm-track/scripts/insert_ip.sh
 
       - name: Create Terraform plan
         run: terraform plan -input=false -out=deploy.tfplan
@@ -134,13 +134,13 @@ jobs:
 
       - name: Run Ansible deployment
         working-directory: .
-        run: ./scripts/ansible_exec.sh
+        run: ./vm-track/scripts/ansible_exec.sh
 
       - name: Remove temporary runner SSH access
         if: always() && steps.ingress.outcome != 'skipped'
         working-directory: .
         run: |
-          ./scripts/insert_ip.sh --remove-runner
+          ./vm-track/scripts/insert_ip.sh --remove-runner
           terraform -chdir=terraform plan -input=false \
             -target=aws_vpc_security_group_ingress_rule.ssh_runner \
             -out=cleanup.tfplan
@@ -150,5 +150,5 @@ jobs:
         if: always()
         working-directory: .
         run: |
-          rm -f -- scripts/.env ansible/inventory.ini "$RUNNER_TEMP/ansible-deploy-key"
+          rm -f -- vm-track/scripts/.env vm-track/ansible/inventory.ini "$RUNNER_TEMP/ansible-deploy-key"
           rm -f -- terraform/terraform.tfvars terraform/deploy.tfplan terraform/cleanup.tfplan

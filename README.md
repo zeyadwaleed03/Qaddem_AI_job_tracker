@@ -1,0 +1,94 @@
+# AWS & DevOps Learning Project
+
+A hands-on project for learning how to build, deploy, and operate cloud applications. The current implementation is a small EC2-based deployment; the longer-term EKS/GitOps direction is a goal, not the current state. See the [roadmap](docs/ROADMAP.md), [architecture](docs/architecture.md), and [ADRs](docs/adr/).
+
+## Current implementation
+
+- **Infrastructure:** Terraform provisions a VPC, subnet, EC2 instance, security group, and Elastic IP in one Availability Zone.
+- **Configuration:** Ansible installs Docker and deploys the application.
+- **Application:** Three Node/Express containers are served through an Nginx container using Docker Compose.
+- **DNS and TLS:** DuckDNS updates the domain; Certbot obtains and renews Let's Encrypt certificates.
+- **Automation:** GitHub Actions runs pre-commit checks and builds the Docker image on pull requests without publishing. Pushes to `main` publish a commit-SHA tag and `latest` to the Docker Hub repository configured by `DOCKER_USERNAME`. A commit-SHA tag is traceable to a source revision, but is not registry-enforced immutable unless the registry is configured to prevent overwrites. Compose currently pulls `zeyadwaleed2003/myapp:latest`, so `DOCKER_USERNAME` must be `zeyadwaleed2003` for CI's `latest` image to match the deployment image. Terraform bootstrap and deployment workflows are manual.
+
+The Kubernetes manifests are learning material and are not the current production deployment. The intended target platform and trade-offs are recorded in [ADR-001](docs/adr/0001-use-eks-as-target-platform.md).
+
+## Repository map
+
+| Path | Purpose |
+| --- | --- |
+| `app/` | Shared Node application source and Docker build context |
+| `terraform/` | EC2/VPC infrastructure and Terraform documentation |
+| `terraform/bootstrap/` | Terraform state-bucket bootstrap configuration |
+| `vm-track/ansible/` | EC2 configuration and deployment playbook |
+| `vm-track/scripts/` | Local deployment, certificate, and SSH helpers |
+| `vm-track/compose/` | VM Docker Compose and Nginx configuration |
+| `k8s/` | Kubernetes learning manifests |
+| `.github/workflows/` | CI and manually triggered AWS workflows |
+| `docs/` | Roadmap, architecture, ADRs, and runbook templates |
+
+## Contributing
+
+Use short-lived branches and pull requests for changes, including solo work. Follow the [Git workflow and branch protection guidance](docs/GIT_WORKFLOW.md); the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) is used automatically for new PRs.
+
+## Prerequisites
+
+For local checks and application work:
+
+- Git
+- Docker Engine with the Docker Compose plugin
+- Node.js and npm for app development
+- Python and pre-commit for repository checks
+- Terraform for infrastructure formatting, validation, and plans
+
+For an AWS deployment, also configure AWS authentication, an EC2 key pair, Ansible, and the DNS/TLS settings described in [Terraform setup](terraform/README.md). Follow that guide for backend setup, state migration, required GitHub variables/secrets, and the distinction between an existing deployment and a new environment. AWS deployment requires authorized credentials and can create billable resources.
+
+## Local application workflow
+
+The Compose file references the published `zeyadwaleed2003/myapp` image; it does not build the image from the local source. Build local image changes with:
+
+```bash
+make app-build
+```
+
+Run `make help` to list the supported local targets:
+
+- `make lint` runs the configured pre-commit hooks on tracked files.
+- `make terraform-fmt` checks Terraform formatting without contacting AWS.
+- `make app-build` builds the app image locally as `myapp:dev`.
+- `make compose-config` validates the Compose configuration without starting containers.
+
+`make app-build` requires Docker Engine and builds the image; it does not start the app. There is deliberately no `make up` target yet. The current Compose file binds host ports 80, 443, and 8080 and mounts certificate directories under `/opt/certbot`; it is designed for the deployed VM, not safe-by-default local startup.
+
+## AWS deployment workflow
+
+Read [Terraform setup and state guidance](terraform/README.md) before provisioning. In particular:
+
+1. Configure AWS credentials and the repository's Terraform backend as described in the Terraform setup guide.
+2. Ensure the application Terraform state has been migrated and verified before operating on an existing environment.
+3. Configure `terraform/terraform.tfvars` and `vm-track/scripts/.env` from their `.example` files. Use your own SSH `/32`, key path, DuckDNS token/domain, and Let's Encrypt email. Never commit the populated files. If you have an existing ignored `scripts/.env`, it is intentionally left in place; manually move your own local configuration to `vm-track/scripts/.env` or recreate it from the example and transfer the values locally.
+4. For a new environment, follow the Terraform setup guide's creation procedure. For an existing environment, inspect the state and plan before making changes.
+5. Review the Terraform plan, resource scope, and expected AWS charges before any apply. Terraform must provision the EC2 instance before Ansible can configure it.
+6. Run `./vm-track/scripts/ansible_exec.sh` from the repository root to configure and deploy an already-provisioned EC2 instance; the script does not create AWS infrastructure.
+
+The GitHub `Bootstrap Terraform State` and `Deploy Development` workflows are manually dispatched. Use them only after reading the state migration and workflow requirements in [terraform/README.md](terraform/README.md).
+
+No project cost estimate is included: actual charges depend on AWS region, resource choices, and how long resources run. Check current AWS pricing and your account's billing tools before provisioning. Destroying infrastructure can interrupt the site and may remove resources or data. Review Terraform state and the plan carefully before any destroy operation; afterward, check for billable leftovers such as Elastic IPs, load balancers, and volumes.
+
+## Checks
+
+The repository's pre-commit configuration includes YAML syntax checks and Terraform formatting/validation. Install pre-commit, then run:
+
+```bash
+make lint
+```
+
+TFLint and yamllint style checks are not enabled yet; they require tool setup in local/CI environments and a separate review of existing files to avoid unrelated formatting changes.
+
+The app's current `npm test` command is a placeholder that exits with an error; a real application test suite has not yet been added.
+
+## Project practices
+
+- Keep changes small and document meaningful architecture decisions as ADRs.
+- Keep secrets, private keys, Terraform state, saved plans, and populated variable files out of Git.
+- Use a reviewed Terraform plan before cloud changes.
+- Keep the current EC2 learning track reproducible while building toward the roadmap in small milestones.

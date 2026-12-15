@@ -53,7 +53,7 @@ jobs:
 
       - name: Prepare Terraform SSH ingress variable
         working-directory: .
-        run: ./scripts/insert_ip.sh --remove-runner
+        run: ./vm-track/scripts/insert_ip.sh --remove-runner
 
       - name: Initialize Terraform
         run: |

@@ -7,15 +7,15 @@ SCRIPT_PARENT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 if [[ -f "$SCRIPT_PARENT/docker-compose.yaml" ]]; then
     APP_DIR="$SCRIPT_PARENT"
-elif [[ -f "$SCRIPT_PARENT/app/docker-compose.yaml" ]]; then
-    APP_DIR="$SCRIPT_PARENT/app"
+elif [[ -f "$SCRIPT_PARENT/compose/docker-compose.yaml" ]]; then
+    APP_DIR="$SCRIPT_PARENT/compose"
 else
-    echo "Could not find docker-compose.yaml next to scripts or in the app directory." >&2
+    echo "Could not find docker-compose.yaml next to the deployed scripts or in vm-track/compose." >&2
     exit 1
 fi
 
 if [[ ! -f "$ENV_FILE" ]]; then
-    echo "Missing ${ENV_FILE}. Copy scripts/.env.example to scripts/.env and configure it." >&2
+    echo "Missing ${ENV_FILE}. Copy vm-track/scripts/.env.example to vm-track/scripts/.env and configure it." >&2
     exit 1
 fi
 
@@ -27,7 +27,7 @@ source "$ENV_FILE"
 : "${LETSENCRYPT_EMAIL:?LETSENCRYPT_EMAIL is required}"
 
 if [[ "$DUCKDNS_TOKEN" == "YOUR_DUCKDNS_TOKEN_HERE" || "$DUCKDNS_TOKEN" == "your-duckdns-token" ]]; then
-    echo "Configure a real DuckDNS token in scripts/.env before continuing." >&2
+    echo "Configure a real DuckDNS token in vm-track/scripts/.env before continuing." >&2
     exit 1
 fi
 
