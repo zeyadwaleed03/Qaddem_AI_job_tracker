@@ -84,7 +84,7 @@ make lint
 
 TFLint and yamllint style checks are not enabled yet; they require tool setup in local/CI environments and a separate review of existing files to avoid unrelated formatting changes.
 
-The app's current `npm test` command is a placeholder that exits with an error; a real application test suite has not yet been added.
+The app has focused Node test coverage for the landing page and `/healthz`/`/readyz` endpoints. Run `cd app && npm test` for app tests or `make app-build` for the container build.
 
 ## Project practices
 

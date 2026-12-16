@@ -13,7 +13,7 @@ The Phase 0 repository baseline and CI-safety prerequisites are complete; app/co
 - The package lockfile, Ansible inventory template, and Ansible `.env` template are present. SSH CIDR input is constrained to `/32`; the security group has no port 8080 ingress.
 - Flat Kubernetes manifests exist, but there is no Kustomize base/overlay structure or evidence that this is a working EKS deployment.
 
-The repo is **not** yet the target EKS/GitOps platform. A project README, current/target architecture overview, ADR-001, ADR template, runbook template, Makefile, and `.editorconfig` provide an initial documentation and local tooling baseline. The app has no real test suite or health/readiness/metrics endpoints, and the Dockerfile is not yet a hardened production image.
+The repo is **not** yet the target EKS/GitOps platform. A project README, current/target architecture overview, ADR-001, ADR template, runbook template, Makefile, and `.editorconfig` provide an initial documentation and local tooling baseline. The app now has focused tests, health/readiness endpoints, and structured stdout logs; the container runs as non-root with Docker and Compose health checks. Image scanning and SBOM generation remain follow-up work.
 
 ## Recommended sequence
 
@@ -37,14 +37,14 @@ Pull requests build the Docker image without logging in to Docker Hub or publish
 
 **Exit check:** a fresh clone can follow the documented local workflow, and a reviewer can distinguish local checks from commands that create or destroy AWS resources.
 
-### 3. Complete the app/container learning step
+### 3. Complete the app/container learning step - in progress
 
-- Replace the placeholder npm test command with meaningful tests.
-- Add health/readiness behavior and structured stdout logs before adding platform-dependent monitoring.
-- Harden the image (pinned base version, non-root runtime, appropriate health check, and small build context); add Compose health checks and explicit service readiness.
-- Add image scanning and SBOM generation to CI when the build/publish flow is safe.
+- [x] Replace the placeholder npm test command with focused endpoint tests.
+- [x] Add `/healthz` and `/readyz` behavior and structured JSON stdout logs.
+- [x] Harden the image (versioned Alpine base, non-root runtime, health check, and small build context); add Compose health checks and explicit service readiness.
+- [ ] Add image scanning and SBOM generation to CI when the build/publish flow is safe.
 
-**Exit check:** tests and image checks pass locally and in CI; the container runs without root and exposes useful health signals.
+**Exit check:** tests and image checks pass locally and in CI; the container runs without root and exposes useful health signals. Scan/SBOM work remains a separate follow-up.
 
 ### 4. Establish AWS foundations before adding cloud resources
 
