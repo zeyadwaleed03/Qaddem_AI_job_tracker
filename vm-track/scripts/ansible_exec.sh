@@ -24,6 +24,7 @@ source "$ENV_FILE"
 set +a
 
 if [[ -z "${DUCKDNS_TOKEN:-}" || "$DUCKDNS_TOKEN" == "your-duckdns-token" || "$DUCKDNS_TOKEN" == "YOUR_DUCKDNS_TOKEN_HERE" ]]; then
+
     echo "Set a real DUCKDNS_TOKEN in vm-track/scripts/.env before deploying." >&2
     exit 1
 fi

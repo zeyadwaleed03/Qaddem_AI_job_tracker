@@ -46,7 +46,7 @@ Use `!` to mark a breaking change and explain it in the commit body, for example
 ## Pull requests
 
 1. Keep the change focused and explain the problem and solution in the PR description.
-2. Run the relevant local checks from the root `Makefile` and record results. Do not claim that placeholder app tests pass; the app test script is not implemented yet.
+2. Run the relevant local checks from the root `Makefile` and record results. Run `cd app && npm test` for Express changes. For tracker work, include the roadmap task ID, milestone and relevant tracker test results.
 3. For infrastructure changes, explain expected resource/cost impact and include a reviewed plan when appropriate. Never include secrets, populated variable files, Terraform state, or saved plans in the PR.
 4. Complete the checklist in the [pull request template](../.github/PULL_REQUEST_TEMPLATE.md).
 5. Wait for the PR checks to pass before merging. The current workflow checks are **Pre-commit Checks** and **Build Docker Image**.

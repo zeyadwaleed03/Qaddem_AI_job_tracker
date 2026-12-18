@@ -4,6 +4,10 @@
 - **Date:** 2026-11-29
 - **Deciders:** Project owner
 
+## Current scope
+
+The [zero-spend policy](../FREE_ONLY.md) limits the EKS target below to architecture study. Use local k3s for live practice. The original validation criteria remain deferred.
+
 ## Context
 
 The current project deploys a small application to a single EC2 instance using Terraform, Ansible, Docker Compose, Nginx, DuckDNS, and Certbot. This is a useful low-complexity starting point, but it does not demonstrate managed Kubernetes, multi-AZ workload placement, GitOps, workload identity, or a full delivery and observability lifecycle.

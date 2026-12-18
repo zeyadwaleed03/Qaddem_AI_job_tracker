@@ -1,4 +1,8 @@
-### This is a project accompanying Nginx Crash Course
+# Express site for the EC2 learning track
+
+This directory is the npm project and Docker build context for the current Nginx tutorial site. The VM runs three copies of the same image with different APP_NAME and PORT values. The commands below apply to that site.
+
+[Job Tracker with AI Coach](../docs/job-tracker.md) is planned in a separate workspace under this directory. [Task 1.1](../docs/ROADMAP.md) covers excluding that workspace from the VM image before adding tracker source. Keep the VM Compose file and tracker development stack independent.
 
 ## Local app checks
 
