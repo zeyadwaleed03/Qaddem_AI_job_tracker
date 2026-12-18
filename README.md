@@ -2,6 +2,12 @@
 
 A hands-on project for learning how to build, deploy, and operate cloud applications. The current implementation is a small EC2-based deployment; the longer-term EKS/GitOps direction is a goal, not the current state. See the [roadmap](docs/ROADMAP.md), [architecture](docs/architecture.md), and [ADRs](docs/adr/).
 
+## Planned workload
+
+[Job Tracker with AI Coach](docs/job-tracker.md) will be the application used to learn storage, asynchronous processing, deployment and recovery. Develop locally and release on a dedicated EC2 VM with its own HTTPS hostname and Compose stack. The [release plan](docs/RELEASES.md) targets eight two-week sprints for the private board, English and Arabic PDF versions and AI matching. Forwarded job alerts follow on Compose before k3s and EKS.
+
+The tracker is still in design. The [phase checklist](docs/ROADMAP.md) starts implementation with task **1.1** to keep the tracker out of the existing VM image. [ADR-0002](docs/adr/0002-job-tracker.md) explains the proposed service split.
+
 ## Current implementation
 
 - **Infrastructure:** Terraform provisions a VPC, subnet, EC2 instance, security group, and Elastic IP in one Availability Zone.
