@@ -1,5 +1,7 @@
 # Terraform AWS infrastructure
 
+For Job Tracker, follow the [zero-spend policy](../docs/FREE_ONLY.md) before bootstrap or deployment. AWS Free Tier resources are permitted when remaining allowances or eligible credits cover the entire stack, including state storage and requests. Confirm $0 additional spend and obtain explicit authorization before changing AWS resources.
+
 ## Remote state setup
 
 Run the separate, dispatch-only `Bootstrap Terraform State` workflow to create or reconcile the state bucket. It uses `terraform/bootstrap`, enables versioning, encryption and public-access blocking, and stores the bootstrap state at `bootstrap/terraform.tfstate`.

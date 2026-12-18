@@ -40,7 +40,7 @@ The tracker has one browser-facing API. Identity, applications and documents are
 
 ### How the pieces connect on Compose
 
-Follow the [zero-spend policy](FREE_ONLY.md). Use the same topology locally and on a dedicated VM only when the AWS Free Plan covers it. External integrations are conditional on free access. Use local substitutes for development.
+Follow the [zero-spend policy](FREE_ONLY.md). Use the same topology locally and on a dedicated VM only when AWS Free Tier allowances or credits cover the full stack. External integrations are conditional on free access. Use local substitutes for development.
 
 Arrows show who initiates a request. Solid two-way arrows through RabbitMQ represent queued work and results. The dashed arrow is a private HTTP request. The discovery worker and its database join in v1.1.
 
@@ -115,7 +115,7 @@ Each service runs migrations against its own PostgreSQL database. Restrict datab
 | Environment | Workload and data | How to verify |
 | --- | --- | --- |
 | Local Compose | Web, core, document processing, AI worker, PostgreSQL, RabbitMQ and private object storage | Restart the stack and inspect a saved match |
-| Optional Free Plan tracker EC2 | Separate HTTPS hostname and Compose project for v1, then add discovery for v1.1 | Verify both logins, a consented match and later alert replay |
+| Optional Free Tier tracker EC2 | Separate HTTPS hostname and Compose project for v1, then add discovery for v1.1 | Verify both logins, a consented match and later alert replay |
 | k3s | Reuse tracker images, add persistent volumes, probes, internal services and scheduled work | Stop the AI worker and update a board card |
 | EKS design exercise | Render target manifests offline | Rehearse GitOps and rollback on local k3s |
 

@@ -8,7 +8,7 @@ The root-level `app/`, `terraform/`, `k8s/`, and `.github/workflows/` directorie
 
 ## Planned workload
 
-- Enforce the [zero-spend policy](docs/FREE_ONLY.md) across every tracker phase. Use existing local resources or verified no-charge services with no paid overages. AWS requires confirmed active Free Plan coverage for the full stack and separate deployment authorization. Never upgrade, incur charges or assume free capacity. Default to local execution when uncertain.
+- Enforce the [zero-spend policy](docs/FREE_ONLY.md) across every tracker phase. Use existing local resources or verified no-charge services with no paid overages. The owner has confirmed AWS Free Tier access. Allow eligible resources within remaining free allowances or applicable Free Tier credits. Verify full-stack coverage and prevent paid overages before requesting authorization for a specific deployment. Never upgrade, incur charges or assume free capacity. Default to local execution when uncertain.
 
 - Follow the [Job Tracker design](docs/job-tracker.md) and [phase checklist](docs/ROADMAP.md). Reference the task ID in each milestone PR and mark tasks complete only with evidence.
 - Keep the current Express project at app/. Before introducing app/jobtracker/, exclude it from the VM Docker build. Use a separate tracker development Compose project. Preserve the VM npm lockfile, image, Nginx routing and remote paths.

@@ -10,5 +10,7 @@ Describe the change and why it is needed.
 
 ## Operational impact
 
+- [ ] For tracker changes, confirm $0 additional spend, including any AWS Free Tier limits, shared usage and overage controls.
+
 - [ ] No AWS resources or deployment behavior changed.
 - [ ] AWS/deployment impact is described, including plan/cost considerations where applicable.

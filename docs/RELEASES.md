@@ -6,7 +6,7 @@ A **release** gives the owner a usable feature set. A **milestone** is a demo th
 
 ## Budget gate
 
-Apply the [zero-spend policy](FREE_ONLY.md) to every sprint. The release environment defaults to local Compose. A dedicated EC2 deployment is conditional on verified AWS Free Plan coverage and explicit authorization. Record the environment and which integrations were real at each demo. Keep incomplete feature checks open.
+Apply the [zero-spend policy](FREE_ONLY.md) to every sprint. The release environment defaults to local Compose. A dedicated EC2 deployment is conditional on verified AWS Free Tier coverage and explicit authorization. Record the environment and which integrations were real at each demo. Keep incomplete feature checks open.
 
 ## Release sequence
 

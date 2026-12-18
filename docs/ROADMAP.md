@@ -1,6 +1,6 @@
 # Roadmap for hosting Job Tracker with AI Coach
 
-The [product design](job-tracker.md) defines what to build. The [architecture](architecture.md) shows where it runs. The current EC2 site stays available as a separate learning track. Build locally, release v1 and v1.1 on Compose, then rehearse on local k3s. The [zero-spend policy](FREE_ONLY.md) applies to every task, including CI and labs. EC2 requires verified Free Plan coverage. EKS remains a design exercise. See the [sprints and milestones](RELEASES.md).
+The [product design](job-tracker.md) defines what to build. The [architecture](architecture.md) shows where it runs. The current EC2 site stays available as a separate learning track. Build locally, release v1 and v1.1 on Compose, then rehearse on local k3s. The [zero-spend policy](FREE_ONLY.md) applies to every task, including CI and labs. EC2 requires verified Free Tier coverage. EKS remains a design exercise. See the [sprints and milestones](RELEASES.md).
 
 **Next PR — 1.1.** Isolate the build contexts before adding tracker code. Sprint 1 ends with a local persistence demo. The v1 target is Sprint 8.
 
@@ -40,7 +40,7 @@ Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill
 - [ ] 2.1 Implement export and deletion. Back up PostgreSQL and objects, restore into isolation and replay pending work without reviving deleted records.
 - [ ] 2.2 Measure resources locally. Check free eligibility before considering EC2. For eligible deployments review AWS account, region, budget, tags, OIDC, isolated Terraform state, network, storage, hostname and teardown. Review a plan showing no original VM changes.
 - [ ] 2.3 Prepare local Compose deployment files, HTTPS proxy and renewal. For eligible EC2 only, prepare isolated Terraform under terraform/ and tracker-specific Ansible. Use non-root images, image scans, SBOMs and immutable release references. Document rollback.
-- [ ] 2.4 Deploy v1 locally. Only with verified Free Plan coverage and explicit authorization, deploy to a dedicated tracker VM. Restrict SSH to one /32 and expose only HTTP for redirect/challenge and HTTPS publicly. Verify private services and Google callback.
+- [ ] 2.4 Deploy v1 locally. Only with verified Free Tier coverage and explicit authorization, deploy to a dedicated tracker VM. Restrict SSH to one /32 and expose only HTTP for redirect/challenge and HTTPS publicly. Verify private services and Google callback.
 - [ ] 2.5 Run the M4 journey with synthetic data, consented zero-cost inference and a usage cap. Rehearse rollback, verify backups and record release evidence.
 
 ### v1.1
