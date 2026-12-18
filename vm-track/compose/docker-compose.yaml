@@ -1,3 +1,9 @@
+x-app-healthcheck: &app-healthcheck
+  interval: 30s
+  timeout: 3s
+  retries: 3
+  start_period: 5s
+
 services:
   app1:
     image: zeyadwaleed2003/myapp
@@ -5,12 +11,18 @@ services:
     environment:
       - APP_NAME=APP1
       - PORT=8081
+    healthcheck:
+      <<: *app-healthcheck
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8081/healthz || exit 1"]
   app2:
     image: zeyadwaleed2003/myapp
     restart: unless-stopped
     environment:
       - APP_NAME=APP2
       - PORT=8082
+    healthcheck:
+      <<: *app-healthcheck
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8082/healthz || exit 1"]
 
   app3:
     image: zeyadwaleed2003/myapp
@@ -18,9 +30,19 @@ services:
     environment:
       - APP_NAME=APP3
       - PORT=8083
+    healthcheck:
+      <<: *app-healthcheck
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8083/healthz || exit 1"]
   webserver:
     image: nginx:alpine
     restart: unless-stopped
+    depends_on:
+      app1:
+        condition: service_healthy
+      app2:
+        condition: service_healthy
+      app3:
+        condition: service_healthy
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf
       - /opt/certbot/www:/var/www/certbot

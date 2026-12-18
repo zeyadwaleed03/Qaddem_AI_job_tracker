@@ -1,5 +1,17 @@
 ### This is a project accompanying Nginx Crash Course
 
+## Local app checks
+
+Install dependencies and run the focused application tests:
+
+```bash
+npm ci
+npm test
+npm start
+```
+
+The app exposes `/healthz` for liveness and `/readyz` for readiness. Startup and HTTP events are written as JSON to stdout.
+
 ### Commands used in the tutorial
 
 ##### start nginx
