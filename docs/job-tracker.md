@@ -2,7 +2,9 @@
 
 The [release plan](RELEASES.md) sets scope and sprint order. The [architecture decision](adr/0002-job-tracker.md) defines service ownership. The [Express site](../app/README.md) remains the current VM workload.
 
-## v1 — Private tracker on EC2 Compose
+## v1 — Private tracker on Compose
+
+Apply the [zero-spend policy](FREE_ONLY.md). Use a free hosted model with enforced no-overage limits or a local model. Keep deterministic keyword fallback separate from AI results.
 
 One allowlisted owner signs in with email/password or Google OAuth, tracks applications and compares a selected CV version with a pasted job description.
 
@@ -74,7 +76,7 @@ Use one PostgreSQL server with core, ai and later discovery databases. Give each
 3. AI checks consent, cache and remaining allowance before inference. It stores the result and queues match.completed or match.failed. Core updates its user-facing projection. Ignore stale results for newer revisions.
 4. In v1.1 core sends profile changes and intake requests to discovery. Discovery publishes job.discovered for eligible postings and consumes job.scored or a failure. Send inbox updates to core even when scoring is unavailable. Apply the same consent and budget rules to background scoring.
 
-Each envelope includes eventId, occurredAt, userId, schema version and trace context. Use a transactional outbox, a unique consumed-event record and business keys for idempotency. Acknowledge after durable processing. Bound retries, dead-letter exhausted work and reconcile ambiguous provider timeouts before repeating a paid call. Recheck deletion status before processing delayed work.
+Each envelope includes eventId, occurredAt, userId, schema version and trace context. Use a transactional outbox, a unique consumed-event record and business keys for idempotency. Acknowledge after durable processing. Bound retries, dead-letter exhausted work and reconcile ambiguous provider timeouts before retrying an inference request. Recheck deletion status before processing delayed work.
 
 Use verified identity for every lookup. Keep worker, database, broker, scheduler and metrics endpoints private. Deleting an account revokes sessions and access immediately. Track cleanup acknowledgments from each service before reporting completion.
 
@@ -90,4 +92,4 @@ Use verified identity for every lookup. Keep worker, database, broker, scheduler
 
 Use JSON logs with request IDs, private metrics, liveness and readiness probes and traces across queue boundaries. Proposed monthly objectives are 99.5% API availability, p95 API latency below 500 ms, 95% of AI jobs completed within 60 seconds and no dead letters older than 24 hours. Measure before committing to targets.
 
-Open decisions include the live model and email providers, search preferences, retention periods, and any public hosting domain. Use Mailpit for local delivery. Google OAuth and a consented hosted-model smoke test are required for v1. Never run live calls in PR checks.
+Open decisions include the live model and email providers, search preferences, retention periods, and any public hosting domain. Use Mailpit for local delivery. Google OAuth and a consented real-model smoke test are required for v1. Never run live calls in PR checks.

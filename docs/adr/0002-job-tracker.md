@@ -13,7 +13,7 @@ Build a modular core API with identity, applications and documents modules. It o
 
 Use one PostgreSQL server. Give each service its own database, runtime role and migration history. The core HTTP process and its background process belong to the same service. No other service can read core tables. Use resource IDs and versioned events across service boundaries. Store CV bytes in private object storage.
 
-Keep the Express VM site working. Exclude app/jobtracker/ from its build before adding the tracker workspace. Build tracker images independently. Release v1 and v1.1 on a dedicated EC2 VM with its own HTTPS hostname and Compose project, then reuse those images on k3s and later EKS. A separate VM isolates deployment and resource usage at the cost of an additional instance and maintenance.
+Keep the Express VM site working. Exclude app/jobtracker/ from its build before adding the tracker workspace. Build tracker images independently. Release v1 and v1.1 on local Compose, then reuse the images on local k3s. A dedicated tracker VM with its own HTTPS hostname remains an option only under the [zero-spend policy](../FREE_ONLY.md). Use free hosted inference with a hard stop or a local model. Keep EKS as a reference design.
 
 ## Alternatives and consequences
 

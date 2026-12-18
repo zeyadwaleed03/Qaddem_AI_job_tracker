@@ -1,8 +1,8 @@
 # Roadmap for hosting Job Tracker with AI Coach
 
-The [product design](job-tracker.md) defines what to build. The [architecture](architecture.md) shows where it runs. The current EC2 site stays available as a separate learning track. Build locally, release v1 and v1.1 on a dedicated EC2 Compose VM, then rehearse on k3s before EKS. See the [sprints and milestones](RELEASES.md).
+The [product design](job-tracker.md) defines what to build. The [architecture](architecture.md) shows where it runs. The current EC2 site stays available as a separate learning track. Build locally, release v1 and v1.1 on Compose, then rehearse on local k3s. The [zero-spend policy](FREE_ONLY.md) applies to every task, including CI and labs. EC2 requires verified Free Plan coverage. EKS remains a design exercise. See the [sprints and milestones](RELEASES.md).
 
-**Next PR — 1.1.** Isolate the build contexts before adding tracker code. Sprint 1 ends with a local persistence demo. The hosted v1 target is Sprint 8.
+**Next PR — 1.1.** Isolate the build contexts before adding tracker code. Sprint 1 ends with a local persistence demo. The v1 target is Sprint 8.
 
 Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill result. Tasks are ordered within each phase unless marked optional or independent. Local work can proceed while cloud decisions are pending. No checkbox authorizes a deployment.
 
@@ -28,20 +28,20 @@ Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill
 - [ ] 1.9 Add RabbitMQ, transactional outbox, bounded retries and dead letters. Run the core document processor. Test redelivery and replay before adding the AI worker.
 - [ ] 1.10 Extract English and Arabic text-based PDFs. Test right-to-left display, malformed and scanned inputs, text preview and version selection.
 - [ ] 1.11 Add the NestJS AI worker with its own database, role and Prisma migrations. Queue a fake match and display status, evidence and gaps.
-- [ ] 1.12 Add an opt-in hosted client, minimized inputs, per-owner usage limits, caching, timeout handling and validated results. Test zero calls on refusal or exhausted budget.
+- [ ] 1.12 Add an opt-in free hosted client with a hard stop or local inference, minimized inputs, per-owner usage limits, caching, timeout handling and validated results. Test zero calls on refusal or exhausted budget.
 - [ ] 1.13 Evaluate synthetic matches, unsupported claims and malicious posting text. Stop and restart the worker while updating the board.
 
 **Exit** — Demo M3 with a specific CV and posting revision. The board survives a provider outage.
 
-## Phase 2 — Dedicated EC2 Compose releases
+## Phase 2 — Zero-spend Compose releases
 
 ### v1.0
 
 - [ ] 2.1 Implement export and deletion. Back up PostgreSQL and objects, restore into isolation and replay pending work without reviving deleted records.
-- [ ] 2.2 Measure resources locally. Review AWS account, region, budget, tags, OIDC, isolated Terraform state, network, storage, hostname and teardown. Review a plan showing no original VM changes.
-- [ ] 2.3 Prepare separate Terraform configuration under terraform/, tracker-specific Ansible and Compose deployment files, HTTPS proxy and renewal. Use non-root images, image scans, SBOMs and immutable release references. Document rollback.
-- [ ] 2.4 With explicit authorization provision a dedicated tracker VM and deploy v1. Restrict SSH to one /32 and expose only HTTP for redirect/challenge and HTTPS publicly. Verify private services and Google callback.
-- [ ] 2.5 Run the M4 journey with synthetic data, consented hosted inference and a usage cap. Rehearse rollback, verify backups and record release evidence.
+- [ ] 2.2 Measure resources locally. Check free eligibility before considering EC2. For eligible deployments review AWS account, region, budget, tags, OIDC, isolated Terraform state, network, storage, hostname and teardown. Review a plan showing no original VM changes.
+- [ ] 2.3 Prepare local Compose deployment files, HTTPS proxy and renewal. For eligible EC2 only, prepare isolated Terraform under terraform/ and tracker-specific Ansible. Use non-root images, image scans, SBOMs and immutable release references. Document rollback.
+- [ ] 2.4 Deploy v1 locally. Only with verified Free Plan coverage and explicit authorization, deploy to a dedicated tracker VM. Restrict SSH to one /32 and expose only HTTP for redirect/challenge and HTTPS publicly. Verify private services and Google callback.
+- [ ] 2.5 Run the M4 journey with synthetic data, consented zero-cost inference and a usage cap. Rehearse rollback, verify backups and record release evidence.
 
 ### v1.1
 
@@ -49,7 +49,7 @@ Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill
 - [ ] 2.7 Add a dedicated mailbox adapter with synthetic multi-posting, malformed and repeated messages. Test independent checkpoints and outage recovery.
 - [ ] 2.8 Queue consented scoring with the AI worker. Test that filtered jobs incur no calls and unscored jobs remain visible.
 - [ ] 2.9 Implement Discovered, Save to Wishlist, Apply now, Dismiss, duplicate warnings, threshold email, quiet hours and daily digest. Test notifications in Mailpit.
-- [ ] 2.10 Extend export, deletion and restore to discovery. Rehearse M5 and, with approval, release on the tracker VM.
+- [ ] 2.10 Extend export, deletion and restore to discovery. Rehearse M5 and, release on the same free Compose target.
 
 **Exit** — Both releases pass their [milestone checks](RELEASES.md) on Compose. Keep the original EC2 site independent.
 
@@ -78,13 +78,13 @@ Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill
 
 **Exit** — A breaking event change fails CI. A trusted build can be traced to a commit and restored without rebuilding.
 
-## Phase 6 — EKS migration
+## Phase 6 — EKS design and local migration rehearsal
 
-- [ ] 6.1 Revisit budgets and review a multi-AZ network, separate state, ECR and egress costs. With explicit approval, provision a time-limited EKS environment with private workers, ECR and workload identities. Record cost and cleanup checks.
-- [ ] 6.2 Deploy the tested images with an EKS overlay. Switch local object storage to private S3, verify object permissions and restore synthetic data before considering migration.
+- [ ] 6.1 Diagram a multi-AZ EKS target with private workers, ECR, workload identities and isolated state. Identify billable dependencies without provisioning.
+- [ ] 6.2 Render an EKS overlay offline. Rehearse on local k3s with private S3-compatible storage, verify object permissions and restore synthetic data before considering migration.
 - [ ] 6.3 Add permitted Greenhouse and Lever watchlist adapters with per-host limits, checkpoints and source metrics. Test against fixtures first.
 
-**Exit** — Repeat the k3s parity smoke test on EKS, verify storage isolation and document rollback to the prior environment.
+**Exit** — Repeat the k3s parity smoke test on a second local overlay, verify storage isolation and document rollback to the prior environment.
 
 ## Phase 7 — GitOps
 
@@ -105,7 +105,7 @@ Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill
 ## Phase 9 — Security review
 
 - [ ] 9.1 Review upload, mailbox, prompt injection and account deletion threats. Re-test tenant isolation, rate limits and log redaction across all services.
-- [ ] 9.2 Integrate External Secrets and exercise rotation. Enforce default-deny networking and destination controls for provider, mailbox and feed traffic.
+- [ ] 9.2 Exercise secret rotation with a local secrets backend and External Secrets. Enforce default-deny networking and destination controls for provider, mailbox and feed traffic.
 - [ ] 9.3 Enforce non-root, resource and signed-image policies with Kyverno. Test rejected manifests and denied egress.
 
 **Exit** — Only ai-coach can call the model provider. Only discovery can poll approved boards. A deleted account cannot be recreated by queue replay.
@@ -119,7 +119,9 @@ Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill
 
 **Exit** — A second operator can follow the runbooks and reproduce recovery within the recorded targets.
 
-## Phase 11 — Optional AWS integrations
+## Phase 11 — Optional AWS design exercises
+
+Use local simulations and paper comparisons only. Keep AWS APIs and paid services disabled.
 
 - [ ] 11.1 Evaluate SES outbound and, with a suitable domain, inbound alerts. Test bounce handling and replay in isolation.
 - [ ] 11.2 Compare SQS/SNS with RabbitMQ using one event and the same retry tests.

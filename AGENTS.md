@@ -8,12 +8,14 @@ The root-level `app/`, `terraform/`, `k8s/`, and `.github/workflows/` directorie
 
 ## Planned workload
 
+- Enforce the [zero-spend policy](docs/FREE_ONLY.md) across every tracker phase. Use existing local resources or verified no-charge services with no paid overages. AWS requires confirmed active Free Plan coverage for the full stack and separate deployment authorization. Never upgrade, incur charges or assume free capacity. Default to local execution when uncertain.
+
 - Follow the [Job Tracker design](docs/job-tracker.md) and [phase checklist](docs/ROADMAP.md). Reference the task ID in each milestone PR and mark tasks complete only with evidence.
 - Keep the current Express project at app/. Before introducing app/jobtracker/, exclude it from the VM Docker build. Use a separate tracker development Compose project. Preserve the VM npm lockfile, image, Nginx routing and remote paths.
 - Follow the [release plan](docs/RELEASES.md). Use pnpm, Next.js, NestJS and Prisma. Start with a modular core API and separate AI worker. Add the discovery worker in v1.1. Test RabbitMQ redelivery before introducing workers.
 - Use one PostgreSQL server with separate databases, roles and migrations per service. Keep ownership checks, restricted access and replay tests in each milestone.
-- Keep v1 private to one allowlisted owner with password and Google OAuth. Support versioned English and Arabic text PDFs. Require opt-in and spending limits for hosted inference.
-- Plan a dedicated tracker EC2 VM with its own Compose project, hostname and Terraform state. Release v1 and v1.1 there before k3s. Planning does not authorize provisioning or deployment.
+- Keep v1 private to one allowlisted owner with password and Google OAuth. Support versioned English and Arabic text PDFs. Require opt-in and a verified zero-cost hard stop for hosted inference.
+- Only if eligible, plan a dedicated tracker EC2 VM with its own Compose project, hostname and Terraform state. Release v1 and v1.1 on Compose before local k3s. Planning does not authorize provisioning or deployment.
 - Use synthetic postings, mail and CVs in fixtures and fake providers in CI. Keep personal documents, prompts and alert contents out of Git and logs. Never scrape job boards or automate applications. Keep AI drafts subject to user review.
 
 ## Safety and security
