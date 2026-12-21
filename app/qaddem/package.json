@@ -1,0 +1,14 @@
+{
+  "name": "qaddem",
+  "private": true,
+  "packageManager": "pnpm@10.34.10",
+  "scripts": {
+    "typecheck": "corepack pnpm -r typecheck",
+    "build": "corepack pnpm -r build",
+    "test": "node --test checks/smoke.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "~5.9.3"
+  }
+}

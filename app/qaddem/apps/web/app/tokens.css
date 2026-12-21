@@ -1,0 +1,66 @@
+/* Ink & Olive. Theme selection and persistence are implemented in FE-03. */
+:root {
+  color-scheme: light;
+  --q-background: #faf9f6;
+  --q-surface: #ffffff;
+  --q-elevated: #ffffff;
+  --q-ink: #20251f;
+  --q-muted: #596257;
+  --q-primary: #31543b;
+  --q-on-primary: #ffffff;
+  --q-accent: #a66a32;
+  --q-selection: #e7ebe3;
+  --q-border: #dcdcd5;
+  --q-control-border: #8b9587;
+  --q-error: #a33131;
+  --q-success: #28613a;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --q-background: #141a15;
+  --q-surface: #1c241d;
+  --q-elevated: #253027;
+  --q-ink: #f1f3ec;
+  --q-muted: #b1bdae;
+  --q-primary: #a8ce9f;
+  --q-on-primary: #142a19;
+  --q-accent: #d9a66d;
+  --q-selection: #2c4030;
+  --q-border: #374338;
+  --q-control-border: #849481;
+  --q-error: #ffa6a6;
+  --q-success: #98d5a6;
+}
+
+@theme inline {
+  --color-background: var(--q-background);
+  --color-surface: var(--q-surface);
+  --color-elevated: var(--q-elevated);
+  --color-ink: var(--q-ink);
+  --color-muted: var(--q-muted);
+  --color-primary: var(--q-primary);
+  --color-on-primary: var(--q-on-primary);
+  --color-accent: var(--q-accent);
+  --color-selection: var(--q-selection);
+  --color-border: var(--q-border);
+  --color-control-border: var(--q-control-border);
+  --color-error: var(--q-error);
+  --color-success: var(--q-success);
+}
+
+@theme {
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-serif: "Source Serif 4", Georgia, serif;
+  --font-arabic-sans: "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, sans-serif;
+  --font-arabic-serif: "Noto Naskh Arabic", "Source Serif 4", Georgia, serif;
+  --spacing: 0.25rem;
+  --radius-control: 0.375rem;
+  --radius-dialog: 0.625rem;
+  --text-page-title: 2.25rem;
+  --text-detail-title: 1.75rem;
+  --text-section-title: 1.375rem;
+  --text-control: 0.9375rem;
+  --text-metadata: 0.8125rem;
+  --default-transition-duration: 180ms;
+}

@@ -1,4 +1,4 @@
-# Zero-spend policy for Job Tracker
+# Zero-spend policy for Qaddem
 
 **Maximum new out-of-pocket spend is $0 across development, CI, releases, labs and recovery.** Use existing hardware and internet access. No hardware purchases, paid plans, paid overages, automatic trial conversions or account upgrades. When eligibility is unclear, run locally or leave the integration disabled. This policy takes precedence over earlier platform goals.
 
@@ -6,7 +6,7 @@
 
 | Capability | Default at zero additional spend | Conditional option |
 | --- | --- | --- |
-| Web, API and workers | Linux containers with Compose on existing hardware, private PostgreSQL, RabbitMQ and local object storage | Dedicated EC2 Compose VM only after the AWS checks below |
+| Web, API and workers | Linux containers with Compose on existing hardware, private PostgreSQL and local object storage | Dedicated EC2 Compose VM only after the AWS checks below |
 | Identity and HTTPS | Provision one password account, test OAuth against a local stub and use a trusted local development certificate | Enable real Google OAuth with a verified free client. Use an existing free hostname and no-cost TLS for public hosting |
 | CV and AI | Local PDF extraction and an offline CPU model with suitable license and hardware. Test with synthetic inputs and a fake client | Prefer the requested hosted model if its free plan has a hard stop, permits this use and meets privacy requirements. Require consent before sending text |
 | Discovery and alerts | Local message import, Mailpit, in-app alerts and digest preview | A free dedicated mailbox and permitted feeds within enforced limits. Disable polling or sending at the limit |

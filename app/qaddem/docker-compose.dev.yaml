@@ -1,0 +1,72 @@
+name: qaddem-dev
+
+x-health: &health
+  interval: 5s
+  timeout: 3s
+  retries: 10
+  start_period: 5s
+
+volumes:
+  postgres-data:
+  postgres-socket:
+
+services:
+  db:
+    build: ./database
+    network_mode: none
+    environment:
+      POSTGRES_DB: qaddem
+      # Required by the image at bootstrap. All local access uses peer auth.
+      POSTGRES_PASSWORD_FILE: /proc/sys/kernel/random/uuid
+      POSTGRES_INITDB_ARGS: "--auth-local=peer --auth-host=reject"
+    command: ["postgres", "-c", "listen_addresses="]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - postgres-socket:/var/run/postgresql
+    healthcheck:
+      <<: *health
+      test:
+        - CMD-SHELL
+        - >-
+          test "$$(cat /proc/1/comm)" = postgres &&
+          su -s /bin/sh qaddem_core -c 'psql -X -U qaddem_core -d qaddem -Atqc "SELECT 1"' >/dev/null
+
+  migrate:
+    build: .
+    user: "1001:1001"
+    working_dir: /workspace/apps/core
+    command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+    volumes:
+      - postgres-socket:/var/run/postgresql:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  core:
+    environment:
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
+      PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-http://localhost:3000}"
+    build: .
+    command: ["node", "apps/core/dist/main.js"]
+    volumes:
+      - postgres-socket:/var/run/postgresql:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/readyz"]
+
+  web:
+    build: .
+    working_dir: /workspace/apps/web
+    command: ["node", "node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0"]
+    depends_on:
+      core:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]

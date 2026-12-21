@@ -34,8 +34,6 @@
 
 - hosts: server
   vars:
-    app_src: "{{ playbook_dir }}/../../app"
-    compose_src: "{{ playbook_dir }}/../compose"
     app_dest: "/home/{{ ansible_user }}/app"
     DUCKDNS_TOKEN: "{{ lookup('env', 'DUCKDNS_TOKEN') }}"
     DUCKDNS_DOMAIN: "{{ lookup('env', 'DUCKDNS_DOMAIN') | default('zeyadwaleed03.duckdns.org', true) }}"
@@ -64,17 +62,9 @@
         - /opt/certbot/work
         - /opt/certbot/logs
 
-    - name: "Copy application files to EC2 instance"
-      copy:
-        src: "{{ app_src }}/"
-        dest: "{{ app_dest }}/"
-        owner: "{{ ansible_user }}"
-        group: "{{ ansible_user }}"
-        mode: '0755'
-
     - name: Copy Compose and Nginx configuration
       copy:
-        src: "{{ compose_src }}/"
+        src: "{{ playbook_dir }}/../compose/"
         dest: "{{ app_dest }}/"
         owner: "{{ ansible_user }}"
         group: "{{ ansible_user }}"

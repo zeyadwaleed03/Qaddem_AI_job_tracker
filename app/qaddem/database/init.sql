@@ -1,0 +1,10 @@
+CREATE ROLE qaddem_core LOGIN;
+CREATE ROLE qaddem_migrator LOGIN;
+
+REVOKE CONNECT, TEMPORARY ON DATABASE qaddem FROM PUBLIC;
+REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC;
+GRANT CONNECT ON DATABASE qaddem TO qaddem_core, qaddem_migrator;
+
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO qaddem_core;
+GRANT USAGE, CREATE ON SCHEMA public TO qaddem_migrator;

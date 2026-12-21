@@ -1,6 +1,6 @@
 # Terraform AWS infrastructure
 
-For Job Tracker, follow the [zero-spend policy](../docs/FREE_ONLY.md) before bootstrap or deployment. AWS Free Tier resources are permitted when remaining allowances or eligible credits cover the entire stack, including state storage and requests. Confirm $0 additional spend and obtain explicit authorization before changing AWS resources.
+For Qaddem, follow the [zero-spend policy](../docs/FREE_ONLY.md) before bootstrap or deployment. AWS Free Tier resources are permitted when remaining allowances or eligible credits cover the entire stack, including state storage and requests. Confirm $0 additional spend and obtain explicit authorization before changing AWS resources.
 
 ## Remote state setup
 

@@ -1,0 +1,8 @@
+{
+  "name": "@qaddem/contracts",
+  "private": true,
+  "types": "index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit --strict --skipLibCheck index.ts"
+  }
+}
