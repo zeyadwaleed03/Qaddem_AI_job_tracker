@@ -1,0 +1,30 @@
+{
+  "name": "@qaddem/web",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "next build",
+    "start": "next start -H 0.0.0.0",
+    "test": "node --test app/api.test.mjs app/styles.test.mjs app/locale.test.mjs"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
+    "@fontsource/noto-naskh-arabic": "^5.3.1",
+    "@fontsource/source-serif-4": "^5.3.2",
+    "@qaddem/contracts": "workspace:*",
+    "@tanstack/react-query": "^5.108.9",
+    "next": "^16",
+    "next-intl": "^4.17.4",
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "postcss": "^8.5.23",
+    "tailwindcss": "^4.3.5"
+  },
+  "type": "module"
+}

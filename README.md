@@ -2,11 +2,11 @@
 
 A hands-on project for learning how to build, deploy, and operate cloud applications. The current implementation is a small EC2-based deployment; the longer-term EKS/GitOps direction is a goal, not the current state. See the [roadmap](docs/ROADMAP.md), [architecture](docs/architecture.md), and [ADRs](docs/adr/).
 
-## Planned workload
+## Qaddem (قدّم)
 
-[Job Tracker with AI Coach](docs/job-tracker.md) will be the application used to learn storage, asynchronous processing, deployment and recovery. Follow the [$0 spending policy](docs/FREE_ONLY.md). Release on local Compose or a dedicated EC2 VM with its own HTTPS hostname if the entire stack fits within remaining AWS Free Tier allowances or eligible credits at $0. The [release plan](docs/RELEASES.md) targets eight two-week sprints for the private board, English and Arabic PDF versions and AI matching. Forwarded job alerts follow on Compose before local k3s. EKS remains a design exercise.
+[Qaddem — Job Tracker with AI Coach](docs/qaddem.md) will be the application used to learn storage, asynchronous processing, deployment and recovery. Follow the [$0 spending policy](docs/FREE_ONLY.md). Release on local Compose or a dedicated EC2 VM with its own HTTPS hostname if the entire stack fits within remaining AWS Free Tier allowances or eligible credits at $0. The [release plan](docs/RELEASES.md) targets eight two-week sprints for the private board, English and Arabic PDF versions and AI matching. Forwarded job alerts follow on Compose before local k3s. EKS remains a design exercise.
 
-The tracker is still in design. The [phase checklist](docs/ROADMAP.md) starts implementation with task **1.1** to keep the tracker out of the existing VM image. [ADR-0002](docs/adr/0002-job-tracker.md) explains the proposed service split.
+The [local tracker workspace](app/qaddem/README.md) runs Next.js, a NestJS modular monolith and private PostgreSQL with Prisma migrations. The VM deploys independently from its published image. The next [roadmap task](docs/ROADMAP.md) adds owner-scoped application CRUD. Password login, Google account linking and protected feature previews are implemented locally. Live Google sign-in requires configuration. [ADR-0002](docs/adr/0002-qaddem.md) explains the proposed service split.
 
 ## Current implementation
 
@@ -14,7 +14,7 @@ The tracker is still in design. The [phase checklist](docs/ROADMAP.md) starts im
 - **Configuration:** Ansible installs Docker and deploys the application.
 - **Application:** Three Node/Express containers are served through an Nginx container using Docker Compose.
 - **DNS and TLS:** DuckDNS updates the domain; Certbot obtains and renews Let's Encrypt certificates.
-- **Automation:** GitHub Actions runs pre-commit checks and builds the Docker image on pull requests without publishing. Pushes to `main` publish a commit-SHA tag and `latest` to the Docker Hub repository configured by `DOCKER_USERNAME`. A commit-SHA tag is traceable to a source revision, but is not registry-enforced immutable unless the registry is configured to prevent overwrites. Compose currently pulls `zeyadwaleed2003/myapp:latest`, so `DOCKER_USERNAME` must be `zeyadwaleed2003` for CI's `latest` image to match the deployment image. Terraform bootstrap and deployment workflows are manual.
+- **Automation:** CI runs pre-commit, VM isolation checks and local tracker builds and smoke tests. It publishes no images. The separate manual VM deployment still pulls `zeyadwaleed2003/myapp:latest` from Docker Hub. Its availability depends on that external image.
 
 The Kubernetes manifests are learning material and are not the current production deployment. The intended target platform and trade-offs are recorded in [ADR-001](docs/adr/0001-use-eks-as-target-platform.md).
 
@@ -22,7 +22,8 @@ The Kubernetes manifests are learning material and are not the current productio
 
 | Path | Purpose |
 | --- | --- |
-| `app/` | Shared Node application source and Docker build context |
+| `app/` | Application workspace overview |
+| `app/qaddem/` | Independent pnpm workspace and local Compose project |
 | `terraform/` | EC2/VPC infrastructure and Terraform documentation |
 | `terraform/bootstrap/` | Terraform state-bucket bootstrap configuration |
 | `vm-track/ansible/` | EC2 configuration and deployment playbook |
@@ -42,15 +43,15 @@ For local checks and application work:
 
 - Git
 - Docker Engine with the Docker Compose plugin
-- Node.js and npm for app development
-- Python and pre-commit for repository checks
+- Node.js 22 and Corepack for pnpm workspace development
+- Python, PyYAML and pre-commit for repository checks
 - Terraform for infrastructure formatting, validation, and plans
 
 For an AWS deployment, also configure AWS authentication, an EC2 key pair, Ansible, and the DNS/TLS settings described in [Terraform setup](terraform/README.md). Follow that guide for backend setup, state migration, required GitHub variables/secrets, and the distinction between an existing deployment and a new environment. AWS deployment requires authorized credentials and can create billable resources.
 
 ## Local application workflow
 
-The Compose file references the published `zeyadwaleed2003/myapp` image; it does not build the image from the local source. Build local image changes with:
+Follow the [tracker setup](app/qaddem/README.md) to start the application. To build the local containers without starting them, run
 
 ```bash
 make app-build
@@ -60,10 +61,11 @@ Run `make help` to list the supported local targets:
 
 - `make lint` runs the configured pre-commit hooks on tracked files.
 - `make terraform-fmt` checks Terraform formatting without contacting AWS.
-- `make app-build` builds the app image locally as `myapp:dev`.
+- `make app-build` builds the local Qaddem containers.
+- `make test-vm-isolation` checks that Ansible copies only VM inputs and the VM uses published images.
 - `make compose-config` validates the Compose configuration without starting containers.
 
-`make app-build` requires Docker Engine and builds the image; it does not start the app. There is deliberately no `make up` target yet. The current Compose file binds host ports 80, 443, and 8080 and mounts certificate directories under `/opt/certbot`; it is designed for the deployed VM, not safe-by-default local startup.
+`make app-build` requires Docker Engine and builds the image; it does not start the app. There is deliberately no `make up` target yet. The VM Compose file binds host ports 80, 443, and 8080 and mounts certificate directories under `/opt/certbot`; it is designed for the deployed VM, not safe-by-default local startup.
 
 ## AWS deployment workflow
 
@@ -90,7 +92,7 @@ make lint
 
 TFLint and yamllint style checks are not enabled yet; they require tool setup in local/CI environments and a separate review of existing files to avoid unrelated formatting changes.
 
-The app has focused Node test coverage for the landing page and `/healthz`/`/readyz` endpoints. Run `cd app && npm test` for app tests or `make app-build` for the container build.
+Run `cd app/qaddem && corepack pnpm test` against the running tracker to verify local networking, the landing page and both service probes. Run `node --test checks/persistence.mjs` from the same workspace for the separate PostgreSQL restart test.
 
 ## Project practices
 

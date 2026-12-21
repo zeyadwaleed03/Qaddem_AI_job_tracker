@@ -30,93 +30,60 @@ flowchart LR
 
 Terraform creates the network and VM. Ansible installs Docker and runs the Compose stack. Nginx proxies requests to three Node/Express containers. DuckDNS points the domain at the instance, while Certbot obtains and renews the TLS certificate.
 
-The repository groups this EC2 deployment layer under `vm-track/ansible/`, `vm-track/scripts/`, and `vm-track/compose/`. The shared application source and Docker build context remain at `app/`, and Terraform remains at `terraform/`. During deployment, Ansible combines those source files under the existing `/home/<user>/app` directory on the VM.
+The repository groups this EC2 deployment layer under `vm-track/ansible/`, `vm-track/scripts/`, and `vm-track/compose/`. Ansible copies Compose, Nginx and certificate automation into the existing `/home/<user>/app` directory. The VM pulls the previously published tutorial image. Tracker source stays in `app/qaddem/` and is excluded from Ansible transfers.
 
 The repository also contains Kubernetes manifests, but they are not currently integrated into this deployment path. Likewise, the target EKS, GitOps, observability, and multi-environment designs below are not yet present.
 
-## Planned Job Tracker workload
+## Qaddem workload
 
-The tracker has one browser-facing API. Identity, applications and documents are modules inside that API. They can call each other directly. The document processor runs in the background and shares the core database. The AI worker runs separately so a slow model call does not block board edits.
-
-### How the pieces connect on Compose
-
-Follow the [zero-spend policy](FREE_ONLY.md). Use the same topology locally and on a dedicated VM only when AWS Free Tier allowances or credits cover the full stack. External integrations are conditional on free access. Use local substitutes for development.
-
-Arrows show who initiates a request. Solid two-way arrows through RabbitMQ represent queued work and results. The dashed arrow is a private HTTP request. The discovery worker and its database join in v1.1.
+One Next.js frontend and one NestJS modular monolith. The UI calls the core API at the same origin. Nginx or a Kubernetes Gateway provides HTTPS in hosted deployments.
 
 ```mermaid
-flowchart TB
-    Browser[Browser] -->|HTTPS| Proxy[Nginx]
-    Proxy -->|Pages| Web[Next.js]
-    Proxy -->|/api| Core["NestJS core API<br/>Identity · Applications · Documents"]
-    Proxy -->|Signed transfers only| Store[Private CV storage]
-    Core -->|Sign upload and download URLs| Store
-    Core -->|Sign-in| Google[Google OAuth]
-    Core <-->|Requests and results| MQ[RabbitMQ]
-    MQ -->|Document uploaded| Parser[Core document processor]
-    Parser -->|Read PDF| Store
-    MQ <-->|Match and score jobs| AI[AI worker]
-    AI -.->|Authorized match inputs| Core
-    AI -->|With consent and budget| Model[Local or free hosted model]
-    MQ <-->|Profiles and inbox updates| Discovery[Discovery worker v1.1]
-    Discovery -->|Read forwarded alerts| Mail[Dedicated mailbox]
-    subgraph PG["One PostgreSQL server"]
-        CoreDB[(Core database)]
-        AiDB[(AI database)]
-        DiscoveryDB[(Discovery database)]
+flowchart TD
+    Browser --> Web[Next.js]
+    Web --> Guard[Core API session guard]
+    subgraph Core[NestJS modular monolith]
+        Guard --> Auth[Identity]
+        Guard --> Apps[Applications]
+        Guard --> Docs[Documents]
+        Guard --> AI[AI coach]
+        Guard --> Discover[Discovery]
+        Guard --> Notify[Notifications]
+        Jobs[Background jobs] --> AI
+        Jobs --> Discover
+        Jobs --> Notify
+        Jobs --> Docs
     end
-    Core --> CoreDB
-    Parser --> CoreDB
-    AI --> AiDB
-    Discovery --> DiscoveryDB
+    Core --> DB[(PostgreSQL)]
+    Docs --> Store[Private object storage]
+    AI --> Model[Free model]
+    Discover --> Mail[Forwarded alerts]
+    Auth --> Google[Google OAuth]
 ```
 
-The browser loads Next.js through Nginx. Code running in the browser calls /api on the same hostname. Nginx routes those calls to core. Core authorizes each PDF transfer and returns a short-lived signed URL. After upload confirmation, the processor reads the file and stores the extracted text and version status in the core database.
+The guard validates opaque session cookies on every protected request. Core stores password hashes and session token hashes in PostgreSQL. Application modules derive the owner from the validated session. Requests that change data require the configured web origin. Hosted sessions require HTTPS and Secure cookies. Local loopback uses HTTP during development.
 
-### What happens when you click Match
+Slow tasks are recorded as PostgreSQL jobs and processed separately from the HTTP request. A job records status, owner, inputs, attempts and retry time. A processor claims jobs atomically, validates ownership and consent, performs bounded work, and persists results. A restarted processor recovers expired claims. RabbitMQ and extraction are later optional exercises. See [ADR-0002](adr/0002-qaddem.md).
 
-```mermaid
-sequenceDiagram
-    participant UI as Browser via Nginx
-    participant Core as Core API
-    participant Q as RabbitMQ
-    participant AI as AI worker
-    participant Model as Hosted model
-    UI->>Core: Match a posting revision and CV version with consent
-    Core->>Core: Check ownership and save pending job plus outbox event
-    Core-->>UI: Return job ID and pending status
-    Core->>Q: Publish match.requested with references
-    Q->>AI: Deliver job
-    AI->>Core: Request inputs using private job-scoped access
-    Core-->>AI: Return authorized text for this job
-    AI->>AI: Check consent, cache and usage allowance
-    opt Permitted cache miss
-        AI->>Model: Send minimized text
-        Model-->>AI: Return analysis
-    end
-    AI->>AI: Save validated result or failure and outbox event
-    AI->>Q: Publish match.completed or match.failed
-    Q->>Core: Deliver outcome
-    Core->>Core: Update match status and display data
-    UI->>Core: Poll job ID
-    Core-->>UI: Return status and available evidence
-```
+### Local database boundary
 
-The AI worker has no credentials for the core database. Core can answer board requests while a match waits in the queue. In v1.1, discovery sends eligible postings for scoring through RabbitMQ. It sends inbox updates back to core, where Save to Wishlist creates an application. See the [service contracts](job-tracker.md#service-contracts) and [decision record](adr/0002-job-tracker.md).
+The current Compose project runs the core database in PostgreSQL 17 with a persistent volume. It disables TCP and shares a Unix socket with core and a one-shot Prisma migration service. Peer authentication maps each process to a distinct PostgreSQL role. Web has no socket mount. The [workspace guide](../app/qaddem/README.md) covers startup, migration and recovery checks.
+
+This is a local Linux-container configuration. A future networked deployment needs its own database connection and authentication design. The same database holds owner and session records. Application APIs and durable background jobs arrive in later tasks.
 
 ### Deployment progression
 
 On the dedicated tracker VM, use a TLS reverse proxy for the web app, API and narrowly scoped signed object transfers. Keep the storage console and internal service ports private. Store backups outside the VM and rehearse recovery after complete VM loss. The tracker has its own Terraform state, deployment inventory and hostname. The existing Express VM keeps its current configuration.
 
-Core exposes one public API through the web origin. Workers have no public routes. On Kubernetes, Gateway API routes the UI and /api paths over HTTPS. Run internal schedules for due reminders and source polling. Keep the existing flat Kubernetes examples separate from tracker overlays.
+Core exposes one public API through the web origin. Background processing remains internal. On Kubernetes, Gateway API routes the UI and /api paths over HTTPS. Run internal schedules for due reminders and source polling. Keep the existing flat Kubernetes examples separate from tracker overlays.
 
-Each service runs migrations against its own PostgreSQL database. Restrict database connections by role and test denied access.
+Core owns the PostgreSQL database and migration history. Restrict database connections by role and test denied access.
 
 | Environment | Workload and data | How to verify |
 | --- | --- | --- |
-| Local Compose | Web, core, document processing, AI worker, PostgreSQL, RabbitMQ and private object storage | Restart the stack and inspect a saved match |
+| Local Compose | Web, core, PostgreSQL and private object storage | Restart the stack and inspect a saved match |
 | Optional Free Tier tracker EC2 | Separate HTTPS hostname and Compose project for v1, then add discovery for v1.1 | Verify both logins, a consented match and later alert replay |
-| k3s | Reuse tracker images, add persistent volumes, probes, internal services and scheduled work | Stop the AI worker and update a board card |
+| k3s | Reuse tracker images, add persistent volumes, probes, internal services and scheduled work | Interrupt a background job and verify recovery |
 | EKS design exercise | Render target manifests offline | Rehearse GitOps and rollback on local k3s |
 
 ## EKS and GitOps reference design
@@ -145,5 +112,5 @@ The detailed intended phases and completion criteria are in the [project roadmap
 
 - The current network is single-AZ and public; it is a learning deployment, not a production reference architecture.
 - The Compose configuration references an image registry and certificate paths; a fresh local checkout does not by itself provide the deployed TLS setup.
-- CI builds on pull requests. Only pushes to main publish Docker Hub tags. The VM still consumes `latest`.
+- CI builds and tests the tracker without publishing. The VM still consumes `latest` from the existing repository. Rebuilding the retired image requires the earlier source from Git history.
 - Cloud changes must preserve and verify Terraform state; review plans and costs before applying or destroying resources.

@@ -1,10 +1,63 @@
-# Roadmap for hosting Job Tracker with AI Coach
+# Roadmap for hosting Qaddem (قدّم)
 
-The [product design](job-tracker.md) defines what to build. The [architecture](architecture.md) shows where it runs. The current EC2 site stays available as a separate learning track. Build locally, release v1 and v1.1 on Compose, then rehearse on local k3s. The [zero-spend policy](FREE_ONLY.md) applies to every task, including CI and labs. EC2 requires verified Free Tier coverage. EKS remains a design exercise. See the [sprints and milestones](RELEASES.md).
+The [product design](qaddem.md) defines what to build. The [architecture](architecture.md) shows where it runs. The current EC2 site stays available as a separate learning track. Build locally, release v1 and v1.1 on Compose, then rehearse on local k3s. The [zero-spend policy](FREE_ONLY.md) applies to every task, including CI and labs. EC2 requires verified Free Tier coverage. EKS remains a design exercise. See the [sprints and milestones](RELEASES.md).
 
-**Next PR — 1.1.** Isolate the build contexts before adding tracker code. Sprint 1 ends with a local persistence demo. The v1 target is Sprint 8.
+**Next implementation task — 1.6.** Build owner-scoped application CRUD. Live Google configuration and the M1 demo remain pending. The v1 target is Sprint 8.
 
 Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill result. Tasks are ordered within each phase unless marked optional or independent. Local work can proceed while cloud decisions are pending. No checkbox authorizes a deployment.
+
+## Plan versus actual
+
+Compare the current implementation with the [sprint plan and milestone gates](RELEASES.md), [product requirements](qaddem.md), [architecture decision](adr/0002-qaddem.md) and [cost policy](FREE_ONLY.md). Preserve the original acceptance criteria in the checklist below. Update this review after each task and before closing a sprint or release.
+
+### Sprint 1 — Verified locally
+
+Local verification on 2026-12-18 covered the working tree and a clean checkout of the workspace snapshot. Hosted CI remains unverified.
+
+| Scope | Planned outcome | Observed result and evidence | Assessment and next action |
+| --- | --- | --- | --- |
+| 1.1 | Keep tracker files separate from the VM | The original build exclusion passed before the owner requested removal of the tutorial source. The [replacement tests](../vm-track/tests/test_isolation.py) verify Ansible copy inputs and published-image use. | Met locally. VM redeployment depends on the existing registry image. |
+| 1.2 | Start Next.js and NestJS with pnpm, shared types, health checks and loopback-only access | The [workspace](../app/qaddem/README.md) built and type-checked. Both containers were healthy. Only web published 127.0.0.1:3000. All five [smoke tests](../app/qaddem/checks/smoke.mjs) passed, including the request through web to core. | Met locally. The page demonstrates connectivity only. |
+| 1.3 | Persist a synthetic Wishlist entry across a restart | The [Prisma test](../app/qaddem/checks/persistence.mjs) created a Wishlist entry, checked denied DDL, stopped PostgreSQL and retrieved the same entry after recreating containers on the retained volume. | Met locally. Keep fixture access outside the API. |
+| 1.2–1.3 health regression (2026-12-21) | Probe PostgreSQL readiness with peer authentication and preserve persistence | The former probe requested `postgres` as Linux root, generating peer authentication failures. The corrected probe queries PostgreSQL as `qaddem_core`. All three local services became healthy after recreating the database container with its existing volume. The database logged zero peer failures, all eight smoke tests passed and the isolated persistence/authentication suite passed with a new check for peer failures after startup and recreation. | Regression fixed locally. Continue with Task 1.6 and the pending M1 demo. |
+| Sprint review | Reproduce the demo from a clean checkout | A clean workspace snapshot with no installed dependencies or generated client passed fresh migrations, outage and persistence checks. A clean checkout of that snapshot passed full Compose startup and five smoke tests. | Local demo passed. The hosted workflow will rerun both suites on a PR. |
+
+**Product name.** The owner selected Qaddem (قدّم). The [workspace](../app/qaddem/README.md), package scope `@qaddem` and Compose project `qaddem-dev` use this name. The [page test](../app/qaddem/checks/smoke.mjs) checks the English heading and Arabic label. Sprint scope is unchanged.
+
+**Architecture and cost.** Web and core run as separate processes using the same local Dockerfile. The core port stays private. No external model, cloud deployment or paid service was needed for these checks. The owner-approved change to 1.1 replaces the original VM image build with a published-image dependency.
+
+**Release boundary.** M1 remains open through Sprint 2. It requires reproducible migrations, both sign-in paths and negative authorization tests. The board, documents and AI matching belong to later sprints. A successful health probe does not demonstrate those features.
+
+### Sprint 2 — Password access verified locally
+
+| Scope | Planned outcome | Observed result and evidence | Assessment and next action |
+| --- | --- | --- | --- |
+| Architecture | One modular backend and database | Core imports identity, applications, documents, AI coach, discovery, notifications and jobs modules. Web presents authenticated feature previews. Placeholder endpoints return planned status. | Owner-approved revision. Implement real features in later tasks. |
+| 1.4 | One provisioned owner, password hashing, rate limiting, session expiry, logout and no public signup | The [database integration suite](../app/qaddem/checks/persistence.mjs) provisions a synthetic owner and runs [auth checks](../app/qaddem/checks/auth.cjs) through the web proxy. Anonymous routes, second owner, wrong password, cross-origin writes, expired and revoked sessions, and excess attempts are rejected. Seven smoke tests passed. | Met locally. Real owner enrollment is a manual setup step. Local rate limiting resets at process restart. |
+| Frontend server state | Use TanStack Query for client-side reads and writes | Session and preview queries, login/logout mutations and private cache clearing implemented. Three [client tests](../app/qaddem/apps/web/app/api.test.mjs), seven smoke tests, the database/authentication suite and container builds passed. | Met locally. Browser-driven UI test remains pending. |
+| 1.4–1.5 authentication diagnostics (2026-12-21) | Explain rejected origins, invalid credentials, session failures and rate limits while preserving private access | API exceptions now provide actionable messages and the shared web client displays structured errors with safe fallbacks. Removed a login debug log containing the owner record. Five client tests, workspace type checks, the Docker build, the persistence/authentication suite (including message assertions and fake Google checks), and eight smoke tests on an isolated Compose stack at port 31000 passed. The direct host Next.js build exited with status 1 without a diagnostic; the container build compiled successfully. | Met for the Compose workflow. Owner browser verification and live Google sign-in remain pending for M1. |
+| 1.4–1.5 local origin (2026-12-21) | Allow password and Google sign-in at the owner-requested local address `http://localhost:3000` while retaining exact origin validation | Updated the backend default, documented callback address and test clients. The isolated persistence suite verified the default origin, successful login from localhost, denial of the numeric loopback origin and fake Google callback exchange. Five client tests, type checks, the Docker build and eight smoke tests using localhost on isolated port 31000 passed. The existing web health endpoint also responded at localhost:3000. | Met locally. Rebuild the development stack and update any registered Google callback before live browser verification. |
+| 1.5 | Google OAuth and authenticated linking | The [Google test](../app/qaddem/checks/google.cjs) passed using a fake provider and real PostgreSQL sessions. Verified linking, sign-in, state validation, replay, wrong subject, unlisted account, expired state, provider failure, verified-email/nonce handling and logout. On 2026-12-20, fixed a concurrent logout regression by keeping the original session during linking and validating the link in a serializable transaction. The persistence suite passed with a callback paused after the session read, followed by logout. It also verified that revoked sessions cannot link and that no replacement session is created. The workspace build, three client tests and eight smoke tests passed in isolated Compose projects (smoke port 31000). | Implemented and verified locally. Live Google OAuth credentials and browser demo pending. |
+| M1 | Both real sign-in paths and private access | Password and mocked Google journeys passed. | Open until the owner configures Google and completes a live sign-in. Hosted CI is unverified. |
+| 1.4–1.5 / FE-05–FE-06 route and OAuth setup | Provide distinct login and workspace URLs with session checks, a settings page for Google linking, and ignored local credential configuration | Added Next.js route pages and a shared private layout, preserved session and preview cache invalidation, and made unavailable Google controls visible with guidance. Added an empty `.env.example` and explicit core-only Compose interpolation. Workspace type checks, client/style tests, Docker build and the isolated persistence/authentication suite passed. All 11 smoke tests passed on an isolated stack at port 31000, including route availability and core-only synthetic environment-file injection. Repeated local type checks and client tests after the concurrent localization edits also passed. | Live Google sign-in, browser navigation verification and the complete responsive FE-05/FE-06 reviews remain open. Feature implementations 1.6 onward remain scheduled. |
+
+### Sprint 3 — Frontend foundation (M2)
+
+The owner approved Ink & Olive, Tailwind CSS, English and Arabic at v1, a
+list-first editorial workspace and quick capture. The frontend tasks extend
+the Sprint 3 baseline; re-estimate before closing M2.
+
+- [x] FE-01 Configure Tailwind CSS and semantic light/dark, spacing, typography and radius tokens; compile CSS, type-check and smoke-test.
+- [ ] FE-02 Set up English, Arabic, RTL and local fonts.
+- [ ] FE-03 Implement light, dark and system theme preferences.
+- [ ] FE-04 Build reusable accessible UI components.
+- [ ] FE-05 Build the responsive navigation and workspace shell.
+- [ ] FE-06 Restyle existing authentication.
+- [ ] FE-07 Add skippable onboarding.
+
+| Scope | Planned outcome | Observed result and evidence | Assessment and next action |
+| --- | --- | --- | --- |
+| FE-01 (2026-12-21) | Compile Tailwind with Ink & Olive and Dark Olive semantic tokens; preserve the preview and authentication boundaries | Tailwind CSS 4 and PostCSS installed with a frozen pnpm lockfile. The first production smoke test exposed uncompiled CSS because the Docker context excluded the PostCSS config; corrected the allowlist and rebuilt successfully. Six client tests, workspace type checks, production image build, all eleven smoke tests on a separate Compose project at port 31000, and both VM isolation tests passed. | Met locally. Fonts and localization (FE-02), theme preference behavior (FE-03), browser visual verification and M2 remain open. |
 
 ## Phase 0 — Repository and VM baseline
 
@@ -13,23 +66,25 @@ Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill
 - [x] 0.3 Run tests and image builds on PRs. Restrict Docker Hub login and publication to main pushes. Retain latest for VM compatibility alongside the commit SHA.
 - [x] 0.4 Add Express endpoint tests, JSON logs, probes, non-root runtime and Compose health dependencies.
 
-**Evidence** — See [CI](../.github/workflows/CI.yml), [tests](../app/test/server.test.js), [image](../app/Dockerfile) and [Compose](../vm-track/compose/docker-compose.yaml). These files establish the baseline. Live infrastructure status requires separate verification.
+**Historical baseline.** Tasks 0.3 and 0.4 describe the original image pipeline at commit `1bc5eb2`. The owner retired that source and its publication job. [CI](../.github/workflows/CI.yml) now tests the tracker and [VM isolation](../vm-track/tests/test_isolation.py). The [VM Compose configuration](../vm-track/compose/docker-compose.yaml) still uses the existing published image.
+
+**Architecture revision (2026-12-19).** The owner approved a modular monolith and one database. Tasks 1.9, 1.11, 2.6 and downstream processing checks were revised to remove mandatory independent workers and RabbitMQ. Feature and release gates remain in place. See [ADR-0002](adr/0002-qaddem.md).
 
 ## Phase 1 — Build the v1 workload locally
 
-- [ ] 1.1 Exclude jobtracker/ from the [VM build context](../app/.dockerignore). Verify the existing npm tests and image with a harmless exclusion fixture.
-- [ ] 1.2 Scaffold app/jobtracker/ with pnpm, Next.js web, NestJS core, TypeScript contracts and a separate local Compose project. Add health checks and loopback-only web access.
-- [ ] 1.3 Add private persistent PostgreSQL, a restricted core role and Prisma migrations. Test creation and retrieval of a synthetic Wishlist entry after restart.
-- [ ] 1.4 Provision one allowlisted owner with password hashing, rate limits, session expiry, logout and no public signup.
-- [ ] 1.5 Add Google OAuth with verified identity and authenticated linking. Test unlisted users, callback failure and session revocation.
+- [x] 1.1 Keep the tracker out of the VM build and deployment. The original fixture check passed before the source was retired. Run `make test-vm-isolation` for the current published-image deployment.
+- [x] 1.2 Scaffold app/qaddem/ with pnpm, Next.js web, NestJS core, TypeScript contracts and a separate local Compose project. Add health checks and loopback-only web access.
+- [x] 1.3 Add private persistent PostgreSQL, a restricted core role and Prisma migrations. Test creation and retrieval of a synthetic Wishlist entry after restart.
+- [x] 1.4 Provision one allowlisted owner with password hashing, rate limits, session expiry, logout and no public signup.
+- [x] 1.5 Add Google OAuth with verified identity and authenticated linking. Test unlisted users, callback failure and session revocation.
 - [ ] 1.6 Build owner-scoped applications CRUD, posting revisions, notes and stage history. Test invalid moves and cross-user access.
 - [ ] 1.7 Connect board, search and list views. Verify moving a card, adding a note and reloading the timeline.
 - [ ] 1.8 Add private object storage and signed PDF upload/download. Validate ownership, size and content. Preserve version links and test expiration.
-- [ ] 1.9 Add RabbitMQ, transactional outbox, bounded retries and dead letters. Run the core document processor. Test redelivery and replay before adding the AI worker.
+- [ ] 1.9 Add PostgreSQL-backed durable jobs, atomic claims, bounded retries and failed-job review. Run the document processor. Test recovery and replay before matching.
 - [ ] 1.10 Extract English and Arabic text-based PDFs. Test right-to-left display, malformed and scanned inputs, text preview and version selection.
-- [ ] 1.11 Add the NestJS AI worker with its own database, role and Prisma migrations. Queue a fake match and display status, evidence and gaps.
+- [ ] 1.11 Implement the AI coach module using the shared database and durable jobs. Queue a fake match and display status, evidence and gaps.
 - [ ] 1.12 Add an opt-in free hosted client with a hard stop or local inference, minimized inputs, per-owner usage limits, caching, timeout handling and validated results. Test zero calls on refusal or exhausted budget.
-- [ ] 1.13 Evaluate synthetic matches, unsupported claims and malicious posting text. Stop and restart the worker while updating the board.
+- [ ] 1.13 Evaluate synthetic matches, unsupported claims and malicious posting text. Interrupt background processing and verify recovery and board responsiveness.
 
 **Exit** — Demo M3 with a specific CV and posting revision. The board survives a provider outage.
 
@@ -45,9 +100,9 @@ Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill
 
 ### v1.1
 
-- [ ] 2.6 Add a separate discovery worker, database, role and migrations. Implement profiles, manual intake, normalization, per-owner deduplication and cheap filters.
+- [ ] 2.6 Implement the discovery module in core. Implement profiles, manual intake, normalization, per-owner deduplication and cheap filters.
 - [ ] 2.7 Add a dedicated mailbox adapter with synthetic multi-posting, malformed and repeated messages. Test independent checkpoints and outage recovery.
-- [ ] 2.8 Queue consented scoring with the AI worker. Test that filtered jobs incur no calls and unscored jobs remain visible.
+- [ ] 2.8 Queue consented scoring with the AI coach module. Test that filtered jobs incur no calls and unscored jobs remain visible.
 - [ ] 2.9 Implement Discovered, Save to Wishlist, Apply now, Dismiss, duplicate warnings, threshold email, quiet hours and daily digest. Test notifications in Mailpit.
 - [ ] 2.10 Extend export, deletion and restore to discovery. Rehearse M5 and, release on the same free Compose target.
 
@@ -55,8 +110,8 @@ Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill
 
 ## Phase 3 — k3s parity
 
-- [ ] 3.1 Add tracker Kustomize base and lab overlay under k8s/. Deploy web, core, document processor, AI and discovery with resource limits, probes and private services.
-- [ ] 3.2 Restore synthetic PostgreSQL and private objects into persistent lab storage. Verify role isolation, RabbitMQ redelivery and worker recovery.
+- [ ] 3.1 Add tracker Kustomize base and lab overlay under k8s/. Deploy web and core with resource limits, probes and private services. Run background jobs inside the core workload.
+- [ ] 3.2 Restore synthetic PostgreSQL and private objects into persistent lab storage. Verify role isolation, job replay and processor recovery.
 - [ ] 3.3 Move schedules to CronJobs. Rehearse login, matching, email replay and triage with test integrations. Record rollback to Compose.
 
 **Exit** — Demonstrate M6 without switching live traffic.
@@ -72,11 +127,11 @@ Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill
 
 ## Phase 5 — Delivery and supply chain
 
-- [ ] 5.1 Build affected services and dependents of shared libraries. Run unit, OpenAPI, event compatibility, adapter fixture and PostgreSQL/RabbitMQ integration tests.
+- [ ] 5.1 Build affected applications and dependents of shared libraries. Run unit, OpenAPI, job contract, adapter fixture, PostgreSQL and durable-job integration tests.
 - [ ] 5.2 Extend scanning and SBOMs to every image. Sign trusted builds, publish by SHA and promote by digest. Keep PR tests offline from real providers and free of publishing secrets.
 - [ ] 5.3 Add deployment smoke tests and a rollback rehearsal with a previous digest.
 
-**Exit** — A breaking event change fails CI. A trusted build can be traced to a commit and restored without rebuilding.
+**Exit** — A breaking API or job contract change fails CI. A trusted build can be traced to a commit and restored without rebuilding.
 
 ## Phase 6 — EKS design and local migration rehearsal
 
@@ -96,8 +151,8 @@ Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill
 
 ## Phase 8 — Observability and product feedback
 
-- [ ] 8.1 Propagate trace context across HTTP and RabbitMQ. Correlate redacted logs, queue age, dead letters, retries and latency.
-- [ ] 8.2 Dashboard source success, unique jobs per day, alert-to-save rate, scoring tokens and cost. Set alerts and measure the [proposed objectives](job-tracker.md#operations).
+- [ ] 8.1 Propagate trace context across HTTP and background jobs. Correlate redacted logs, queue age, dead letters, retries and latency.
+- [ ] 8.2 Dashboard source success, unique jobs per day, alert-to-save rate, scoring tokens and cost. Set alerts and measure the [proposed objectives](qaddem.md#operations).
 - [ ] 8.3 Measure accuracy of skills-gap trends and weekly reviews. Test that duplicate jobs and repeated stage moves do not inflate totals.
 
 **Exit** — Trace a synthetic alert through scoring to Save and identify a slow worker without exposing personal data.
@@ -108,12 +163,12 @@ Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill
 - [ ] 9.2 Exercise secret rotation with a local secrets backend and External Secrets. Enforce default-deny networking and destination controls for provider, mailbox and feed traffic.
 - [ ] 9.3 Enforce non-root, resource and signed-image policies with Kyverno. Test rejected manifests and denied egress.
 
-**Exit** — Only ai-coach can call the model provider. Only discovery can poll approved boards. A deleted account cannot be recreated by queue replay.
+**Exit** — Core enforces consent, provider quotas and approved feed hosts. A deleted account cannot be recreated by queue replay.
 
 ## Phase 10 — Resilience and recovery
 
 - [ ] 10.1 Back up PostgreSQL and objects consistently. Restore into isolation, verify CV version links and measure recovery time and data loss.
-- [ ] 10.2 Stop a worker mid-score and replay dead letters. Verify one stored result, notification and application per intended action.
+- [ ] 10.2 Interrupt a scoring job and retry failed work. Verify one stored result, notification and application per intended action.
 - [ ] 10.3 Simulate mailbox authentication failure and a broken feed. Verify operator alerts, healthy adapters, continued manual tracking and duplicate-free catch-up.
 - [ ] 10.4 Load-test board, capture and queue paths with synthetic data and a fake model. Document bottlenecks and recovery in runbooks.
 
@@ -124,7 +179,7 @@ Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill
 Use local simulations and paper comparisons only. Keep AWS APIs and paid services disabled.
 
 - [ ] 11.1 Evaluate SES outbound and, with a suitable domain, inbound alerts. Test bounce handling and replay in isolation.
-- [ ] 11.2 Compare SQS/SNS with RabbitMQ using one event and the same retry tests.
+- [ ] 11.2 Optionally compare PostgreSQL jobs with RabbitMQ and SQS/SNS using the same retry tests.
 - [ ] 11.3 Compare self-managed PostgreSQL with Amazon RDS for PostgreSQL using the core database. Rehearse data reconciliation and rollback before any switch.
 
 **Exit** — Record cost, reliability and operational trade-offs in an ADR for each experiment pursued. Skipping these experiments does not block the capstone.
@@ -136,6 +191,15 @@ Use local simulations and paper comparisons only. Keep AWS APIs and paid service
 - [ ] 12.3 Publish sanitized evidence in the repository, reconcile architecture and runbooks, and document approved teardown and remaining costs.
 
 **Exit** — A reviewer can reproduce the demo and identify who owns each failure and recovery step.
+
+## Future public beta
+
+The owner approved public signup for anyone with private data per account. Plan the beta after the existing private release and security/recovery work. Task IDs below extend the roadmap without changing existing sprint commitments.
+
+- [ ] PB1 Remove the singleton enrollment restriction with a reversible migration preserving the current owner. Add verified registration and password recovery, and secure Google account linking. Test duplicate identities and recovery.
+- [ ] PB2 Add cross-account authorization tests for applications, CVs, job results, inbox, notifications, exports and deletion. Verify private file access and queued job ownership.
+- [ ] PB3 Implement public traffic abuse controls, per-account quotas, HTTPS, monitoring, privacy notice and tested deletion/restore. Review free provider and AWS limits for projected usage.
+- [ ] PB4 Rehearse public signup with synthetic accounts, verify negative tests and confirm deployment authorization and zero-spend coverage before opening registration.
 
 ## Optional product backlog after Phase 7
 

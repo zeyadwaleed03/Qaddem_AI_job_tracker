@@ -1,0 +1,124 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@layer base {
+  body {
+    @apply bg-background text-ink font-sans text-base leading-relaxed;
+  }
+
+  main {
+    @apply mx-auto my-[5vh] max-w-[62rem] px-4 py-8 sm:px-8;
+  }
+
+  h1 {
+    @apply font-serif text-detail-title font-semibold leading-tight sm:text-page-title;
+  }
+
+  h2 {
+    @apply my-4 font-serif text-section-title font-semibold;
+  }
+
+  nav {
+    @apply mt-8 flex flex-wrap gap-4;
+  }
+
+  a, button {
+    @apply rounded-control bg-primary px-4 py-2.5 text-on-primary transition-colors motion-reduce:transition-none;
+  }
+
+  button {
+    @apply cursor-pointer disabled:cursor-not-allowed disabled:opacity-65;
+  }
+
+  a:hover, button:not(:disabled):hover {
+    @apply brightness-90;
+  }
+
+  label {
+    @apply mb-4 grid gap-2;
+  }
+
+  input {
+    @apply min-w-0 rounded-control border border-control-border bg-surface px-4 py-2.5 text-ink;
+  }
+
+  :is(a, button, input):focus-visible {
+    @apply outline-2 outline-offset-2 outline-primary;
+  }
+
+  [role="alert"] {
+    @apply mt-4 text-error;
+  }
+
+  p {
+    @apply my-3;
+  }
+}
+
+@layer components {
+  .label {
+    @apply text-sm font-semibold text-muted;
+  }
+
+  .label [lang="ar"] {
+    @apply font-arabic-serif text-lg;
+  }
+
+  .login {
+    @apply mt-8 max-w-md rounded-dialog border border-border bg-surface p-6 sm:p-8;
+  }
+
+  .google-auth {
+    @apply mt-5;
+  }
+
+  .workspace-nav {
+    @apply mb-6 mt-3 gap-2;
+  }
+
+  .workspace-nav a {
+    @apply border border-border bg-surface text-ink;
+  }
+
+  .workspace-nav a[aria-current="page"] {
+    @apply border-primary bg-primary text-on-primary;
+  }
+
+  .toolbar {
+    @apply flex flex-wrap items-center justify-between gap-4;
+  }
+
+  .features {
+    @apply grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-4;
+  }
+
+  .feature {
+    @apply grid gap-3 border border-border bg-surface p-5 text-start text-ink;
+  }
+
+  .feature:hover {
+    @apply border-primary bg-selection brightness-100;
+  }
+
+  .feature small, .muted {
+    @apply text-muted;
+  }
+}
+
+@layer base {
+  html[lang="ar"] body {
+    font-family: var(--font-arabic-sans);
+    line-height: 1.85;
+  }
+
+  html[lang="ar"] :is(h1, h2) {
+    font-family: var(--font-arabic-serif);
+    line-height: 1.55;
+  }
+}
+
+@layer components {
+  .language-switch {
+    @apply border border-control-border bg-surface text-ink;
+  }
+}

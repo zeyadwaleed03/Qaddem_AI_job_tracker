@@ -6,15 +6,15 @@ This repository is a learning project for AWS and DevOps. Its current deployment
 
 The root-level `app/`, `terraform/`, `k8s/`, and `.github/workflows/` directories are active. The EC2 deployment layer is grouped under `vm-track/ansible/`, `vm-track/scripts/`, and `vm-track/compose/`; keep the shared app source at `app/` and Terraform rooted at `terraform/`. Preserve the VM's existing remote app layout and deployment behavior.
 
-## Planned workload
+## Qaddem (قدّم)
 
 - Enforce the [zero-spend policy](docs/FREE_ONLY.md) across every tracker phase. Use existing local resources or verified no-charge services with no paid overages. The owner has confirmed AWS Free Tier access. Allow eligible resources within remaining free allowances or applicable Free Tier credits. Verify full-stack coverage and prevent paid overages before requesting authorization for a specific deployment. Never upgrade, incur charges or assume free capacity. Default to local execution when uncertain.
 
-- Follow the [Job Tracker design](docs/job-tracker.md) and [phase checklist](docs/ROADMAP.md). Reference the task ID in each milestone PR and mark tasks complete only with evidence.
-- Keep the current Express project at app/. Before introducing app/jobtracker/, exclude it from the VM Docker build. Use a separate tracker development Compose project. Preserve the VM npm lockfile, image, Nginx routing and remote paths.
-- Follow the [release plan](docs/RELEASES.md). Use pnpm, Next.js, NestJS and Prisma. Start with a modular core API and separate AI worker. Add the discovery worker in v1.1. Test RabbitMQ redelivery before introducing workers.
-- Use one PostgreSQL server with separate databases, roles and migrations per service. Keep ownership checks, restricted access and replay tests in each milestone.
-- Keep v1 private to one allowlisted owner with password and Google OAuth. Support versioned English and Arabic text PDFs. Require opt-in and a verified zero-cost hard stop for hosted inference.
+- Follow the [Qaddem design](docs/qaddem.md) and [phase checklist](docs/ROADMAP.md). Reference the task ID in each milestone PR and mark tasks complete only with evidence.
+- Keep tracker source in the pnpm workspace at app/qaddem/. The VM learning stack pulls its existing published image. Keep application source out of VM deployment inputs. Run `make test-vm-isolation` when changing VM deployment or build boundaries.
+- Follow the [release plan](docs/RELEASES.md). Use pnpm, Next.js, NestJS, Prisma and TanStack Query for browser server state. Centralize HTTP requests, query keys, cache invalidation and sign-out cache clearing. Use a modular monolith with identity, applications, documents, AI coach, discovery, notifications and PostgreSQL-backed jobs inside core. RabbitMQ and service extraction are optional later exercises.
+- Use one PostgreSQL database, Prisma migration history and separate runtime and migration roles. Deny anonymous requests by default through a global session guard. Check ownership on every resource operation. Keep ownership checks, restricted access and replay tests in each milestone.
+- Keep initial v1 private to one allowlisted owner with password and Google OAuth. The owner approved public signup in a future release. Before enabling it, implement verified registration, recovery, per-account data isolation, abuse controls and the public beta checks in the roadmap. Support versioned English and Arabic text PDFs. Require opt-in and a verified zero-cost hard stop for hosted inference.
 - Only if eligible, plan a dedicated tracker EC2 VM with its own Compose project, hostname and Terraform state. Release v1 and v1.1 on Compose before local k3s. Planning does not authorize provisioning or deployment.
 - Use synthetic postings, mail and CVs in fixtures and fake providers in CI. Keep personal documents, prompts and alert contents out of Git and logs. Never scrape job boards or automate applications. Keep AI drafts subject to user review.
 
@@ -27,12 +27,21 @@ The root-level `app/`, `terraform/`, `k8s/`, and `.github/workflows/` directorie
 - Keep AWS access least-privileged and avoid introducing long-lived credentials. Prefer GitHub OIDC where workflows need AWS access.
 - Do not expose application/admin ports to the internet unless the change requires it and the risk is documented. SSH ingress must remain restricted to a single authorized IPv4 address.
 
+## Compare delivery with the plan
+
+- Before each task, identify its original acceptance criteria, sprint and milestone. Check relevant product requirements, architecture decisions and the zero-spend policy.
+- After implementation, compare each criterion with observed behavior. Include the planned outcome, actual result, test evidence, remaining gaps and next action in the [roadmap review](docs/ROADMAP.md#plan-versus-actual) and summarize the comparison for the user.
+- Distinguish work scheduled for later from a deviation in completed work. Keep missing, failing or unverified criteria open. Reopen a completed task if it regresses. Fix in-scope drift and retest. Flag changes to agreed scope or architecture for the owner before revising the baseline.
+- At sprint and release reviews, verify the whole demo against the release gates. A passing task suite alone cannot establish milestone completion.
+
 ## Change practices
 
 - Make small, reviewable changes and preserve the current EC2/Compose learning track while the target platform is developed incrementally.
 - Follow existing Terraform, Ansible, shell, YAML, Docker, and GitHub Actions conventions. Keep configuration out of images and do not add real secrets to examples.
 - Prefer immutable image tags. Any workflow that builds on pull requests must not publish images or use repository secrets unnecessarily.
 - Update the relevant README, roadmap, ADR, or runbook when changing deployment behavior or making an architectural decision.
-- Add focused tests for new behavior. Run `cd app && npm test` for the Express endpoint suite. Test tracker changes separately as its workspace is introduced.
+- For every task, add or update focused tests for changed behavior, including regressions. Run the relevant new and existing tests, fix failures and rerun them before marking the task complete. For documentation-only tasks, validate the affected content and links.
+- Review the full diff, including new files, for correctness, security, regressions and unintended changes. Address findings, rerun affected checks and report results or blockers. Never claim an unrun or failing check passed.
+- For tracker changes, follow the [workspace checks](app/qaddem/README.md) and run the smoke tests against its isolated Compose stack. For database changes run `node --test checks/persistence.mjs` from app/qaddem/ and review the runtime grants in migrations.
 - Run the smallest relevant safe checks, such as pre-commit, Terraform formatting, YAML validation, shell linting, or Docker Compose config validation. State clearly when a check is unavailable or requires credentials.
 - Use `make help` for existing local targets and `docs/adr/` for architectural decisions. Verify planned paths exist before using them.

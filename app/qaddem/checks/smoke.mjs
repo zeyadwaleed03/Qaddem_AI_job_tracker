@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+const origin = "http://localhost:3000";
+
+const config = execFileSync("docker", [
+  "compose", "-f", "docker-compose.dev.yaml", "config", "--format", "json",
+], { env: { ...process.env, COMPOSE_DISABLE_ENV_FILE: "true", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "" } });
+const { services } = JSON.parse(config);
+
+test("only web publishes a host port and it is loopback-only", () => {
+  const bindings = Object.entries(services).flatMap(([name, service]) =>
+    (service.ports ?? []).map(({ host_ip, published }) => [name, host_ip, published]),
+  );
+  assert.deepEqual(bindings, [["web", "127.0.0.1", "3000"]]);
+  for (const service of Object.values(services)) {
+    assert.notEqual(service.network_mode, "host");
+  }
+});
+
+test("Compose injects OAuth environment file values only into core", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "qaddem-oauth-test-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const file = join(directory, "synthetic.conf");
+  writeFileSync(file, "GOOGLE_CLIENT_ID=synthetic-client\nGOOGLE_CLIENT_SECRET=synthetic-secret\nPUBLIC_ORIGIN=http://localhost:3000\n", { mode: 0o600 });
+  const env = { ...process.env };
+  for (const key of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "PUBLIC_ORIGIN", "COMPOSE_ENV_FILES", "COMPOSE_DISABLE_ENV_FILE"]) delete env[key];
+  const resolved = JSON.parse(execFileSync("docker", ["compose", "--env-file", file,
+    "-f", "docker-compose.dev.yaml", "config", "--format", "json"], { env }));
+  assert.equal(resolved.services.core.environment.GOOGLE_CLIENT_ID, "synthetic-client");
+  assert.equal(resolved.services.core.environment.GOOGLE_CLIENT_SECRET, "synthetic-secret");
+  for (const [name, service] of Object.entries(resolved.services)) {
+    if (name !== "core") {
+      assert.equal(service.environment?.GOOGLE_CLIENT_ID, undefined);
+      assert.equal(service.environment?.GOOGLE_CLIENT_SECRET, undefined);
+    }
+  }
+});
+
+test("the Qaddem page displays both names and links to both service probes", async () => {
+  const response = await fetch(origin, { signal: AbortSignal.timeout(5000) });
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /<title>Qaddem · Local workspace<\/title>/);
+  assert.match(html, /<span lang="ar" dir="rtl">قدّم<\/span>/);
+  assert.match(html, /<h1[^>]*>Qaddem<\/h1>/);
+  assert.match(html, /href="\/healthz"/);
+  assert.match(html, /href="\/api\/healthz"/);
+});
+
+test("all workspace routes serve a session gate before displaying the private workspace", async () => {
+  for (const path of ["login", "dashboard", "applications", "documents", "ai-coach", "discovery", "notifications", "settings"]) {
+    const response = await fetch(`${origin}/${path}`, { signal: AbortSignal.timeout(5000) });
+    assert.equal(response.status, 200, path);
+    const html = await response.text();
+    assert.match(html, /Checking your session/, path);
+    assert.doesNotMatch(html, /<nav[^>]*aria-label="Workspace"/, path);
+  }
+  assert.equal((await fetch(`${origin}/unknown-route`)).status, 404);
+});
+
+test("locale cookie renders Arabic RTL on first response and rejects unsupported values", async () => {
+  for (const [cookie, language, direction, status] of [
+    ["ar", "ar", "rtl", "جارٍ التحقق من جلستك"],
+    ["en", "en", "ltr", "Checking your session"],
+    ["unsupported", "en", "ltr", "Checking your session"],
+  ]) {
+    const response = await fetch(origin + "/login", {
+      headers: { cookie: "qaddem-locale=" + cookie },
+      signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, new RegExp(`<html lang="${language}" dir="${direction}"`));
+    assert.ok(html.includes(status), language);
+    assert.ok(html.includes(language === "ar" ? "التبديل إلى الإنجليزية" : "Switch to Arabic"));
+  }
+});
+
+test("production stylesheet contains compiled Ink & Olive design tokens", async () => {
+  const page = await fetch(origin, { signal: AbortSignal.timeout(5000) });
+  const html = await page.text();
+  const stylesheets = [...html.matchAll(/href="([^"]+\.css(?:\?[^"]*)?)"/g)];
+  assert.ok(stylesheets.length > 0, "Expected a production CSS asset");
+  const assets = await Promise.all(stylesheets.map(async ([, path]) => {
+    const url = new URL(path, origin);
+    const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    assert.equal(response.status, 200);
+    return { url, css: await response.text() };
+  }));
+  const css = assets.map((asset) => asset.css).join("\n");
+  assert.match(css, /--q-background:\s*#faf9f6/i);
+  assert.match(css, /--q-background:\s*#141a15/i);
+  assert.match(css, /background-color:\s*var\(--q-primary\)/);
+  assert.doesNotMatch(css, /@apply\b|@theme\b/);
+  for (const family of ["IBM Plex Sans", "IBM Plex Sans Arabic", "Source Serif 4", "Noto Naskh Arabic"]) {
+    assert.ok(css.includes(family), family);
+  }
+  const fontUrls = assets.flatMap(({ css, url }) =>
+    [...css.matchAll(/url\(["']?([^)"']+\.woff2)["']?\)/g)].map(([, path]) => new URL(path, url)));
+  assert.ok(fontUrls.length >= 4, "Expected locally bundled WOFF2 fonts");
+  for (const url of fontUrls) {
+    assert.equal(url.origin, origin);
+    const font = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    assert.equal(font.status, 200, url.pathname);
+  }
+});
+
+for (const [path, service] of [["/healthz", "web"], ["/api/healthz", "core"]]) {
+  test(`${path} returns ${service} health through the web origin`, async () => {
+    const response = await fetch(origin + path, { signal: AbortSignal.timeout(5000) });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { service, status: "ok" });
+  });
+}
+
+test("PostgreSQL has no network and web has no database socket", () => {
+  assert.equal(services.db.network_mode, "none");
+  const clients = Object.entries(services)
+    .filter(([, service]) => service.volumes?.some((v) => v.source === "postgres-socket"))
+    .map(([name]) => name).sort();
+  assert.deepEqual(clients, ["core", "db", "migrate"]);
+});
+
+test("the web proxy enforces authentication", async () => {
+  const response = await fetch(origin + "/api/applications");
+  assert.equal(response.status, 401);
+});
+
+test("internal readiness is not published through web", async () => {
+  assert.equal((await fetch(origin + "/api/readyz")).status, 404);
+});
+
+test("Google status is public without exposing provider configuration", async () => {
+  const response = await fetch(origin + "/api/auth/google/status");
+  assert.equal(response.status, 200);
+  const status = await response.json();
+  assert.deepEqual(Object.keys(status), ["enabled"]);
+  assert.equal(typeof status.enabled, "boolean");
+});
