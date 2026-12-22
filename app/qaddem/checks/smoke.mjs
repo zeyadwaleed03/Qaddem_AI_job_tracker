@@ -41,15 +41,15 @@ test("Compose injects OAuth environment file values only into core", (t) => {
   }
 });
 
-test("the Qaddem page displays both names and links to both service probes", async () => {
+test("the Qaddem page displays both names without exposing service probes in the footer", async () => {
   const response = await fetch(origin, { signal: AbortSignal.timeout(5000) });
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /<title>Qaddem · Local workspace<\/title>/);
   assert.match(html, /<span lang="ar" dir="rtl">قدّم<\/span>/);
   assert.match(html, /<h1[^>]*>Qaddem<\/h1>/);
-  assert.match(html, /href="\/healthz"/);
-  assert.match(html, /href="\/api\/healthz"/);
+  assert.doesNotMatch(html, /href="\/healthz"/);
+  assert.doesNotMatch(html, /href="\/api\/healthz"/);
 });
 
 test("all workspace routes serve a session gate before displaying the private workspace", async () => {
