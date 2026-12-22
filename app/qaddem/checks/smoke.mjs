@@ -160,6 +160,13 @@ test("PostgreSQL has no network and web has no database socket", () => {
   assert.deepEqual(clients, ["core", "db", "migrate"]);
 });
 
+test("onboarding status is private", async () => {
+  assert.equal((await fetch(origin + "/api/auth/onboarding")).status, 401);
+  const response = await fetch(origin + "/api/auth/onboarding/complete", {
+    method: "POST", headers: { origin },
+  });
+  assert.equal(response.status, 401);
+});
 
 test("the web proxy enforces authentication", async () => {
   const response = await fetch(origin + "/api/applications");

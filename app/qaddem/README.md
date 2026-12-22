@@ -149,6 +149,21 @@ and consistent Lucide icons for meaningful actions. The existing private sign-in
 visibility control and localized errors. The browser appearance check also
 verifies the sticky header and password control on the login screen.
 
+## Getting started (FE-07)
+
+After sign-in, the setup guide appears above Applications until the owner
+finishes or skips it. It helps choose English or Arabic, opens Documents to
+upload a PDF, and opens Applications to track a first job. All steps are
+optional, and the existing workspace stays accessible. Open **Settings →
+Getting started → Open setup guide** to revisit it.
+
+Completion is saved against the owner by core and survives sign-out, reload
+and different browsers. The migration grants the runtime role UPDATE only
+on the onboarding completion column. Run
+`node checks/onboarding-browser.mjs` against an isolated local stack with
+a fresh synthetic owner and its password supplied through
+`QADDEM_SYNTHETIC_PASSWORD`.
+
 ## Local TypeScript checks
 
 With Node.js 22 and Corepack, run these commands from app/qaddem/. The workspace pins pnpm in package.json.

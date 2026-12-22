@@ -22,7 +22,7 @@ async function verify() {
   }
   const db = new Database();
   try {
-    for (const path of ["auth/me", "applications", "documents", "ai-coach", "discovery", "notifications", "jobs"]) {
+    for (const path of ["auth/me", "auth/onboarding", "applications", "documents", "ai-coach", "discovery", "notifications", "jobs"]) {
       assert.equal((await call("/" + path)).status, 401);
     }
     const invalidOrigin = await post("/auth/login", { email, password }, undefined, "http://other.test");
@@ -46,6 +46,22 @@ async function verify() {
     const me = await call("/auth/me", { headers: { cookie } });
     assert.equal(me.status, 200);
     assert.equal((await me.json()).email, email);
+    assert.equal((await post("/auth/onboarding/complete", {}, undefined)).status, 401);
+    assert.equal((await post("/auth/onboarding/complete", {}, cookie, "http://other.test")).status, 403);
+    const onboarding = await call("/auth/onboarding", { headers: { cookie } });
+    assert.equal(onboarding.status, 200);
+    assert.deepEqual(await onboarding.json(), { completed: false });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const completed = await post("/auth/onboarding/complete", {}, cookie);
+      assert.equal(completed.status, 200);
+      assert.deepEqual(await completed.json(), { completed: true });
+    }
+    assert.equal((await db.owner.findUniqueOrThrow({ where: { id: owner.id }, select: { onboardingCompleted: true } })).onboardingCompleted, true);
+    const [ownerGrants] = await db.$queryRawUnsafe(
+      `SELECT has_column_privilege(current_user, '"Owner"', 'onboardingCompleted', 'UPDATE') AS onboarding,
+              has_column_privilege(current_user, '"Owner"', 'passwordHash', 'UPDATE') AS password_hash`);
+    assert.equal(ownerGrants.onboarding, true);
+    assert.equal(ownerGrants.password_hash, false);
     const scope = { cookie, origin, "content-type": "application/json" };
     const applicationRequest = (path, method = "GET", body) => call("/applications" + path, {
       method, headers: scope, ...(body === undefined ? {} : { body: JSON.stringify(body) }),

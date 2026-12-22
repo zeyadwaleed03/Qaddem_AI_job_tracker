@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { QueryClient } from "@tanstack/react-query";
-import { ApiError, apiErrorMessage, clearSession, applicationsKey, documentsKey, jobsKey, getSession, request, sessionKey, previewKey } from "./api.ts";
+import { ApiError, apiErrorMessage, clearSession, applicationsKey, documentsKey, jobsKey, onboardingKey, getSession, request, sessionKey, previewKey } from "./api.ts";
 
 test("a session query treats 401 as signed out and preserves other failures", async (t) => {
   const mock = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 401 }));
@@ -55,6 +55,7 @@ test("logout clears all cached private previews and session", async () => {
   client.setQueryData([...applicationsKey, "application"], { notes: ["private"] });
   client.setQueryData(documentsKey, [{ id: "private-cv" }]);
   client.setQueryData(jobsKey, [{ id: "private-job" }]);
+  client.setQueryData([...onboardingKey, "owner"], { completed: true });
   await clearSession(client);
   assert.equal(client.getQueryData(sessionKey), null);
   assert.equal(client.getQueryData([...previewKey, "applications"]), undefined);
@@ -62,5 +63,6 @@ test("logout clears all cached private previews and session", async () => {
   assert.equal(client.getQueryData([...applicationsKey, "application"]), undefined);
   assert.equal(client.getQueryData(documentsKey), undefined);
   assert.equal(client.getQueryData(jobsKey), undefined);
+  assert.equal(client.getQueryData([...onboardingKey, "owner"]), undefined);
   client.clear();
 });

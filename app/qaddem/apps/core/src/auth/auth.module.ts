@@ -8,7 +8,7 @@ import { GoogleProvider } from "./google";
 import { GoogleFlow, stateCookie } from "./google-flow";
 
 import { LoginDto, GoogleLinkDto } from "./dto/auth.dto";
-import type { SessionLoginResponse, GoogleStatusResponse, GoogleAuthorizationResponse, SessionIdentity } from "@qaddem/contracts";
+import type { SessionLoginResponse, GoogleStatusResponse, GoogleAuthorizationResponse, SessionIdentity, OnboardingStatus } from "@qaddem/contracts";
 
 export const Public = () => SetMetadata("public", true);
 
@@ -126,6 +126,24 @@ class AuthController {
   @Get("me")
   me(@Req() request: RequestContext): SessionIdentity {
     return request.owner!;
+  }
+
+  @Get("onboarding")
+  async onboarding(@Req() request: RequestContext): Promise<OnboardingStatus> {
+    const owner = await this.db.owner.findUniqueOrThrow({
+      where: { id: request.owner!.id }, select: { onboardingCompleted: true },
+    });
+    return { completed: owner.onboardingCompleted };
+  }
+
+  @Post("onboarding/complete")
+  @HttpCode(200)
+  async completeOnboarding(@Req() request: RequestContext): Promise<OnboardingStatus> {
+    await this.db.owner.update({
+      where: { id: request.owner!.id }, data: { onboardingCompleted: true },
+      select: { id: true },
+    });
+    return { completed: true };
   }
 
   @Post("logout")
