@@ -1,4 +1,23 @@
 {
+  "ui": {
+    "close": "Close"
+  },
+  "navigation": {
+    "more": "More",
+    "menu": "Open navigation",
+    "account": "Account menu",
+    "home": "Qaddem home",
+    "skip": "Skip to content",
+    "documents": "Documents"
+  },
+  "authUi": {
+    "welcome": "Welcome back",
+    "description": "Sign in to continue managing your career.",
+    "or": "or",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "googleStarting": "Connecting to Google…"
+  },
   "metaTitle": "Qaddem · Local workspace",
   "careerWorkspace": "Career workspace",
   "language": "Switch to Arabic",
@@ -28,13 +47,37 @@
   "openPreview": "Open preview",
   "loadingPreview": "Loading preview…",
   "demoModule": "{feature} · Demo module. Feature implementation is planned.",
+  "appearance": {
+    "switchLight": "Switch to light mode",
+    "switchDark": "Switch to dark mode",
+    "heading": "Appearance",
+    "theme": "Theme",
+    "light": "Light",
+    "dark": "Dark Olive",
+    "system": "System"
+  },
   "accountSettings": "Account settings",
   "features": {
-    "applications": {"title": "Applications", "description": "Track opportunities and move applications through your pipeline."},
-    "documents": {"title": "CV library", "description": "Keep versions of your CV ready for each application."},
-    "ai-coach": {"title": "AI coach", "description": "Compare your skills with a job description."},
-    "discovery": {"title": "Discovery", "description": "Review opportunities from forwarded job alerts."},
-    "notifications": {"title": "Notifications", "description": "Keep follow-ups and interview reminders in view."}
+    "applications": {
+      "title": "Applications",
+      "description": "Track opportunities and move applications through your pipeline."
+    },
+    "documents": {
+      "title": "CV library",
+      "description": "Keep versions of your CV ready for each application."
+    },
+    "ai-coach": {
+      "title": "AI coach",
+      "description": "Compare your skills with a job description."
+    },
+    "discovery": {
+      "title": "Discovery",
+      "description": "Review opportunities from forwarded job alerts."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "description": "Keep follow-ups and interview reminders in view."
+    }
   },
   "errors": {
     "session": "Unable to check your session.",
@@ -61,5 +104,75 @@
   },
   "notFound": "Page not found",
   "notFoundDescription": "This page is unavailable or the address is incorrect.",
-  "backHome": "Return to Qaddem"
+  "backHome": "Return to Qaddem",
+  "applications": {
+    "title": "Applications",
+    "new": "New application",
+    "cancel": "Cancel",
+    "create": "Create application",
+    "save": "Save changes",
+    "company": "Company",
+    "role": "Role",
+    "url": "Posting URL",
+    "source": "Source",
+    "location": "Location",
+    "postingText": "Posting text",
+    "search": "Search applications",
+    "filter": "Stage",
+    "all": "All stages",
+    "view": "View",
+    "list": "List",
+    "board": "Board",
+    "loading": "Loading applications…",
+    "empty": "No matching applications. Add a new application or change the filters.",
+    "error": "Unable to complete the request. Check the fields and try again.",
+    "moveStage": "Move {role} to stage",
+    "details": "Application details",
+    "close": "Close",
+    "notes": "Notes",
+    "note": "New note",
+    "addNote": "Add note",
+    "timeline": "Stage history",
+    "revisions": "Posting revisions",
+    "revision": "Revision {number}",
+    "delete": "Delete application",
+    "deleteConfirm": "Delete this application, its notes and its history?",
+    "stage": {
+      "WISHLIST": "Wishlist",
+      "APPLIED": "Applied",
+      "SCREENING": "Screening",
+      "INTERVIEW": "Interview",
+      "OFFER": "Offer",
+      "REJECTED": "Rejected",
+      "WITHDRAWN": "Withdrawn"
+    },
+    "cvVersion": "CV version",
+    "noCv": "No CV attached"
+  },
+  "documents": {
+    "title": "CV library",
+    "sizeLimit": "PDF files only, up to {size} MB per version.",
+    "name": "CV name",
+    "file": "PDF file",
+    "upload": "Upload CV",
+    "loading": "Loading CVs…",
+    "empty": "No CVs yet. Upload a PDF to create the first version.",
+    "version": "Version {number}",
+    "stored": "Stored",
+    "pending": "Upload pending",
+    "download": "Download PDF",
+    "retryFile": "Select the original PDF again",
+    "retry": "Retry upload",
+    "newVersion": "New version PDF",
+    "uploadVersion": "Upload new version",
+    "processing": {
+      "QUEUED": "Processing queued",
+      "RUNNING": "Checking PDF…",
+      "SUCCEEDED": "PDF checked",
+      "FAILED": "Processing failed"
+    },
+    "attempts": "Attempts: {count}",
+    "retryProcessing": "Retry processing",
+    "error": "Unable to complete the document request. Check the PDF and try again."
+  }
 }

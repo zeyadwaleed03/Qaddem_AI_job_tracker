@@ -1,5 +1,6 @@
 "use client";
 
+import { Direction } from "radix-ui";
 import { NextIntlClientProvider } from "next-intl";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { localeCookie, localeDirection, type Locale } from "./locale";
@@ -21,7 +22,7 @@ export function LocaleProvider({ initialLocale, children }: { initialLocale: Loc
 
   return <LocaleContext.Provider value={changeLocale}>
     <NextIntlClientProvider locale={locale} messages={messages[locale]} timeZone="UTC">
-      {children}
+      <Direction.Provider dir={localeDirection(locale)}>{children}</Direction.Provider>
     </NextIntlClientProvider>
   </LocaleContext.Provider>;
 }

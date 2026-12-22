@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-const origin = "http://localhost:3000";
+const origin = process.env.QADDEM_SMOKE_ORIGIN ?? "http://localhost:3000";
 
 const config = execFileSync("docker", [
   "compose", "-f", "docker-compose.dev.yaml", "config", "--format", "json",
@@ -81,6 +81,37 @@ test("locale cookie renders Arabic RTL on first response and rejects unsupported
   }
 });
 
+test("theme preference is normalized and rendered before hydration", async () => {
+  for (const [cookie, theme] of [
+    [undefined, "system"], ["invalid", "system"], ["system", "system"], ["light", "light"], ["dark", "dark"],
+  ]) {
+    const response = await fetch(origin + "/login", {
+      headers: { cookie: cookie ? `qaddem-theme=${cookie}; qaddem-locale=ar` : "qaddem-locale=ar" },
+      signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, new RegExp(`<html lang="ar" dir="rtl" data-theme="${theme}"`));
+    assert.match(html, /<button[^>]*class="[^"]*theme-toggle[^"]*"/);
+    assert.doesNotMatch(html, /<option[^>]*value="system"/);
+  }
+});
+
+test("server-rendered header uses shared shadcn controls in both languages", async () => {
+  for (const locale of ["en", "ar"]) {
+    const response = await fetch(origin + "/login", {
+      headers: { cookie: "qaddem-locale=" + locale },
+      signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /<header[^>]*class="[^"]*sticky[^"]*"/);
+    assert.match(html, /<button[^>]*class="[^"]*theme-toggle[^"]*"/);
+    assert.match(html, /<button[^>]*data-slot="button"/);
+    assert.ok(html.includes(locale === "ar" ? "التبديل إلى الوضع الداكن" : "Switch to dark mode"));
+  }
+});
+
 test("production stylesheet contains compiled Ink & Olive design tokens", async () => {
   const page = await fetch(origin, { signal: AbortSignal.timeout(5000) });
   const html = await page.text();
@@ -93,8 +124,11 @@ test("production stylesheet contains compiled Ink & Olive design tokens", async 
     return { url, css: await response.text() };
   }));
   const css = assets.map((asset) => asset.css).join("\n");
-  assert.match(css, /--q-background:\s*#faf9f6/i);
-  assert.match(css, /--q-background:\s*#141a15/i);
+  // The production optimizer may lower light-dark() to custom properties.
+  const background = css.match(/--q-background:\s*([^;}]+)/i)?.[1];
+  assert.ok(background, "Expected the background token");
+  assert.match(background, /#faf9f6/i);
+  assert.match(background, /#141a15/i);
   assert.match(css, /background-color:\s*var\(--q-primary\)/);
   assert.doesNotMatch(css, /@apply\b|@theme\b/);
   for (const family of ["IBM Plex Sans", "IBM Plex Sans Arabic", "Source Serif 4", "Noto Naskh Arabic"]) {
@@ -126,6 +160,7 @@ test("PostgreSQL has no network and web has no database socket", () => {
   assert.deepEqual(clients, ["core", "db", "migrate"]);
 });
 
+
 test("the web proxy enforces authentication", async () => {
   const response = await fetch(origin + "/api/applications");
   assert.equal(response.status, 401);
@@ -141,4 +176,10 @@ test("Google status is public without exposing provider configuration", async ()
   const status = await response.json();
   assert.deepEqual(Object.keys(status), ["enabled"]);
   assert.equal(typeof status.enabled, "boolean");
+});
+
+test("private document bytes are mounted only by core", () => {
+  const clients = Object.entries(services).filter(([, service]) =>
+    service.volumes?.some(volume => volume.source === "document-objects")).map(([name]) => name);
+  assert.deepEqual(clients, ["core"]);
 });

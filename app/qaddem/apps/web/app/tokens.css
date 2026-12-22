@@ -1,40 +1,44 @@
-/* Ink & Olive. Theme selection and persistence are implemented in FE-03. */
+/* Ink & Olive palettes. System mode follows the browser color scheme. */
 :root {
+  color-scheme: light dark;
+  --q-background: light-dark(#faf9f6, #141a15);
+  --q-surface: light-dark(#ffffff, #1c241d);
+  --q-elevated: light-dark(#ffffff, #253027);
+  --q-ink: light-dark(#20251f, #f1f3ec);
+  --q-muted: light-dark(#596257, #b1bdae);
+  --q-primary: light-dark(#31543b, #a8ce9f);
+  --q-on-primary: light-dark(#ffffff, #142a19);
+  --q-accent: light-dark(#a66a32, #d9a66d);
+  --q-selection: light-dark(#e7ebe3, #2c4030);
+  --q-border: light-dark(#dcdcd5, #374338);
+  --q-control-border: light-dark(#858f81, #849481);
+  --q-error: light-dark(#a33131, #ffa6a6);
+  --q-success: light-dark(#28613a, #98d5a6);
+}
+
+:root[data-theme="light"] {
   color-scheme: light;
-  --q-background: #faf9f6;
-  --q-surface: #ffffff;
-  --q-elevated: #ffffff;
-  --q-ink: #20251f;
-  --q-muted: #596257;
-  --q-primary: #31543b;
-  --q-on-primary: #ffffff;
-  --q-accent: #a66a32;
-  --q-selection: #e7ebe3;
-  --q-border: #dcdcd5;
-  --q-control-border: #8b9587;
-  --q-error: #a33131;
-  --q-success: #28613a;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --q-background: #141a15;
-  --q-surface: #1c241d;
-  --q-elevated: #253027;
-  --q-ink: #f1f3ec;
-  --q-muted: #b1bdae;
-  --q-primary: #a8ce9f;
-  --q-on-primary: #142a19;
-  --q-accent: #d9a66d;
-  --q-selection: #2c4030;
-  --q-border: #374338;
-  --q-control-border: #849481;
-  --q-error: #ffa6a6;
-  --q-success: #98d5a6;
 }
 
 @theme inline {
   --color-background: var(--q-background);
+  --color-foreground: var(--q-ink);
+  --color-primary-foreground: var(--q-on-primary);
+  --color-muted-foreground: var(--q-muted);
+  --color-secondary: var(--q-selection);
+  --color-secondary-foreground: var(--q-ink);
+  --color-accent-foreground: var(--q-ink);
+  --color-card: var(--q-surface);
+  --color-card-foreground: var(--q-ink);
+  --color-popover: var(--q-elevated);
+  --color-popover-foreground: var(--q-ink);
+  --color-input: var(--q-control-border);
+  --color-ring: var(--q-primary);
+  --color-destructive: var(--q-error);
   --color-surface: var(--q-surface);
   --color-elevated: var(--q-elevated);
   --color-ink: var(--q-ink);
@@ -42,6 +46,7 @@
   --color-primary: var(--q-primary);
   --color-on-primary: var(--q-on-primary);
   --color-accent: var(--q-accent);
+  --color-warm-surface: color-mix(in srgb, var(--q-accent) 8%, var(--q-background));
   --color-selection: var(--q-selection);
   --color-border: var(--q-border);
   --color-control-border: var(--q-control-border);

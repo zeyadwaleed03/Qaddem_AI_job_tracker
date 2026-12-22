@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import { DestinationIcon } from "@/components/destination-icon";
 import { features } from "../../features";
 
 export default function DashboardPage() {
@@ -11,7 +12,7 @@ export default function DashboardPage() {
     <p className="muted">{t("previews")}</p>
     <div className="features">{features.map((path) =>
       <Link className="feature" key={path} href={"/" + path}>
-        <strong>{t(`features.${path}.title`)}</strong><span>{t(`features.${path}.description`)}</span><small>{t("openPreview")}</small>
+        <strong className="flex items-center gap-2"><DestinationIcon path={path} />{t(`features.${path}.title`)}</strong><span>{t(`features.${path}.description`)}</span><small>{t("openPreview")}</small>
       </Link>)}</div>
   </section>;
 }

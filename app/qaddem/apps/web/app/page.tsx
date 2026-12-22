@@ -13,7 +13,7 @@ export default function Home() {
   useEffect(() => {
     if (session.isFetching || session.isError || session.data === undefined) return;
     const failed = new URL(window.location.href).searchParams.get("google") === "failed";
-    const destination = session.data ? (failed ? "/settings" : "/dashboard") : "/login";
+    const destination = session.data ? (failed ? "/settings" : "/applications") : "/login";
     router.replace(destination + (failed ? "?google=failed" : ""));
   }, [router, session.data, session.isError, session.isFetching]);
   return <Screen>{session.isError ? <SessionError error={session.error} retry={() => void session.refetch()} /> : <p role="status">{t("checkingSession")}</p>}</Screen>;

@@ -1,7 +1,7 @@
 FROM node:22-alpine
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /workspace
-RUN chown node:node /workspace
+RUN mkdir -p /workspace/objects && chown node:node /workspace /workspace/objects && chmod 700 /workspace/objects
 USER 1000:1000
 COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY --chown=node:node apps/core/package.json apps/core/

@@ -9,6 +9,7 @@ x-health: &health
 volumes:
   postgres-data:
   postgres-socket:
+  document-objects:
 
 services:
   db:
@@ -51,6 +52,7 @@ services:
     command: ["node", "apps/core/dist/main.js"]
     volumes:
       - postgres-socket:/var/run/postgresql:ro
+      - document-objects:/workspace/objects
     depends_on:
       migrate:
         condition: service_completed_successfully

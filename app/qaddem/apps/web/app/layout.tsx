@@ -9,6 +9,8 @@ import "@fontsource/noto-naskh-arabic/arabic-600.css";
 import "./styles.css";
 import { LocaleProvider } from "./i18n-provider";
 import { localeCookie, localeDirection, normalizeLocale } from "./locale";
+import { ThemeProvider } from "./theme-provider";
+import { normalizeTheme, themeCookie } from "./theme";
 import { Providers } from "./providers";
 import en from "./messages/en.json";
 import ar from "./messages/ar.json";
@@ -23,9 +25,10 @@ export async function generateMetadata() {
 
 export default async function Layout({ children }: { children: ReactNode }) {
   const locale = await currentLocale();
+  const theme = normalizeTheme((await cookies()).get(themeCookie)?.value);
   return (
-    <html lang={locale} dir={localeDirection(locale)}>
-      <body><LocaleProvider initialLocale={locale}><Providers>{children}</Providers></LocaleProvider></body>
+    <html lang={locale} dir={localeDirection(locale)} data-theme={theme}>
+      <body><LocaleProvider initialLocale={locale}><ThemeProvider initialTheme={theme}><Providers>{children}</Providers></ThemeProvider></LocaleProvider></body>
     </html>
   );
 }

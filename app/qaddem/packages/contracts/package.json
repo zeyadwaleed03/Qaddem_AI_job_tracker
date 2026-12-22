@@ -3,6 +3,16 @@
   "private": true,
   "types": "index.ts",
   "scripts": {
-    "typecheck": "tsc --noEmit --strict --skipLibCheck index.ts"
-  }
+    "typecheck": "tsc --noEmit --strict --skipLibCheck --allowImportingTsExtensions index.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.ts",
+      "default": "./index.ts"
+    }
+  },
+  "type": "module"
 }

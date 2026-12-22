@@ -65,4 +65,14 @@ test("restricted core persists a Wishlist entry across database recreation", (t)
   execFileSync("docker", [...args, "exec", "-T", "core", "node", "-", password], {
     env: testEnv, input: readFileSync("checks/google.cjs"), stdio: ["pipe", "inherit", "inherit"],
   });
+  // Stop the polling worker so the deterministic queue test controls each claim.
+  compose("stop", "core");
+  execFileSync("docker", [...args, "run", "--rm", "--no-deps", "-T", "core", "node", "-"], {
+    env: testEnv, input: readFileSync("checks/jobs.cjs"), stdio: ["pipe", "inherit", "inherit"],
+  });
+  compose("down", "--remove-orphans");
+  compose("up", "--wait", "core");
+  execFileSync("docker", [...args, "exec", "-T", "core", "node", "-"], {
+    env: testEnv, input: readFileSync("checks/document-persistence.cjs"), stdio: ["pipe", "inherit", "inherit"],
+  });
 });

@@ -63,13 +63,19 @@ flowchart TD
 
 The guard validates opaque session cookies on every protected request. Core stores password hashes and session token hashes in PostgreSQL. Application modules derive the owner from the validated session. Requests that change data require the configured web origin. Hosted sessions require HTTPS and Secure cookies. Local loopback uses HTTP during development.
 
-Slow tasks are recorded as PostgreSQL jobs and processed separately from the HTTP request. A job records status, owner, inputs, attempts and retry time. A processor claims jobs atomically, validates ownership and consent, performs bounded work, and persists results. A restarted processor recovers expired claims. RabbitMQ and extraction are later optional exercises. See [ADR-0002](adr/0002-qaddem.md).
+Slow tasks are recorded as PostgreSQL jobs and processed separately from the HTTP request. A job records status, owner, inputs, attempts and retry time. A processor claims jobs atomically, validates ownership and consent when applicable, performs bounded work, and persists results. A restarted processor recovers expired claims. RabbitMQ and service extraction are later optional exercises. See [ADR-0002](adr/0002-qaddem.md).
+
+Task 1.9 runs the document processor inside core. Completing a PDF upload and creating its unique job happen in the same database transaction. The worker claims queued jobs with row locks, uses a 30-second lease and a per-claim token, and stores a checksum only if the claim is still valid. It retries failed work up to three attempts per cycle. The authenticated Documents screen polls job status and offers explicit retry after failure. Task 1.10 adds actual PDF text extraction to the processing flow.
 
 ### Local database boundary
 
 The current Compose project runs the core database in PostgreSQL 17 with a persistent volume. It disables TCP and shares a Unix socket with core and a one-shot Prisma migration service. Peer authentication maps each process to a distinct PostgreSQL role. Web has no socket mount. The [workspace guide](../app/qaddem/README.md) covers startup, migration and recovery checks.
 
-This is a local Linux-container configuration. A future networked deployment needs its own database connection and authentication design. The same database holds owner and session records. Application APIs and durable background jobs arrive in later tasks.
+This is a local Linux-container configuration. A future networked deployment needs its own database connection and authentication design. The same database holds owner, session, application, document version and durable document job records.
+
+### Private PDF storage
+
+For the zero-spend Compose track, core stores PDF bytes under opaque version IDs on a dedicated private named volume. PostgreSQL holds owner, filename, size, version number, upload status and immutable application-to-version references. The browser requests a short-lived HMAC-signed upload or download URL through the authenticated core API. Links bind operation, owner, version and expiry. The current single-process signing key is generated on startup, so restarting core invalidates outstanding links. The volume is mounted only by core. A future S3-compatible adapter can preserve the same document contracts.
 
 ### Deployment progression
 

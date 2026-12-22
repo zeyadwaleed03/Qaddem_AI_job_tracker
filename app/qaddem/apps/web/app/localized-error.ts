@@ -4,7 +4,7 @@ import { ApiError } from "./api";
 type Translator = ReturnType<typeof useTranslations<"errors">>;
 export type ErrorContext = "session" | "login" | "logout" | "googleStart" | "googleStatus" | "preview";
 
-export function localizedError(error: unknown, fallback: ErrorContext, t: Translator, locale: string) {
+export function localizedError(error: Error, fallback: ErrorContext, t: Translator, locale: string) {
   if (!(error instanceof ApiError)) return t(fallback);
   if (locale === "en") return error.message;
 
