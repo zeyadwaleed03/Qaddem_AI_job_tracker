@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { applicationInputSchema, applicationUpdateSchema, applicationDetailSchema } from "@qaddem/contracts";
+
+test("wire contracts distinguish create, update and invalid payloads", () => {
+  assert.deepEqual(applicationInputSchema.parse({ company: " Example ", role: "Engineer" }), { company: "Example", role: "Engineer" });
+  for (const body of [
+    { company: "Example", role: "Engineer", ownerId: "foreign" },
+    { company: "Example", role: "Engineer", url: "not a URL" },
+    { company: "Example", role: "Engineer", url: "https://user:password@example.test/" },
+    { company: null, role: "Engineer" },
+  ]) assert.equal(applicationInputSchema.safeParse(body).success, false);
+  assert.equal(applicationUpdateSchema.safeParse({}).success, false);
+  assert.equal(applicationUpdateSchema.safeParse({ role: null }).success, false);
+  assert.equal(applicationUpdateSchema.safeParse({ source: null, stage: "APPLIED" }).success, true);
+});
+
+test("application details require serialized dates and nested history", () => {
+  const id = "1c7aa8d1-0daa-4db2-9f37-17d94efbe3b0";
+  const now = new Date().toISOString();
+  const detail = { id, company: "Synthetic", role: "Engineer", stage: "WISHLIST", allowedStages: ["APPLIED"],
+    url: null, source: null, location: null, cvVersionId: null, createdAt: now, updatedAt: now, appliedAt: null,
+    postingRevisions: [], notes: [], stageHistory: [{ id, sequence: 1, fromStage: null, toStage: "WISHLIST", createdAt: now }] };
+  assert.deepEqual(applicationDetailSchema.parse(detail), detail);
+  assert.equal(applicationDetailSchema.safeParse({ ...detail, createdAt: new Date() }).success, false);
+  assert.equal(applicationDetailSchema.safeParse({ ...detail, notes: undefined }).success, false);
+});
+
+test("PDF wire contracts reject unsafe filenames and oversize reservations", async () => {
+  const { createDocumentInputSchema, pdfVersionInputSchema, maxPdfBytes, documentVersionSchema } = await import("@qaddem/contracts");
+  assert.equal(createDocumentInputSchema.safeParse({ title: "CV", filename: "ملف.pdf", size: 128 }).success, true);
+  for (const filename of ["../cv.pdf", "folder/cv.pdf", "folder\\cv.pdf", "cv.exe"]) {
+    assert.equal(pdfVersionInputSchema.safeParse({ filename, size: 128 }).success, false);
+  }
+  assert.equal(pdfVersionInputSchema.safeParse({ filename: "cv.pdf", size: maxPdfBytes + 1 }).success, false);
+  assert.equal(pdfVersionInputSchema.safeParse({ filename: "cv.pdf", size: "128" }).success, false);
+  assert.equal(documentVersionSchema.safeParse({ id: "invalid", status: "STORED" }).success, false);
+});
+
+test("document job contracts validate status, attempts and bounded failure codes", async () => {
+  const { documentJobSchema } = await import("@qaddem/contracts");
+  const job = { id: "00000000-0000-4000-8000-000000000001", documentVersionId: "00000000-0000-4000-8000-000000000002",
+    status: "FAILED", attempts: 3, failure: "LEASE_EXPIRED" };
+  assert.equal(documentJobSchema.safeParse(job).success, true);
+  assert.equal(documentJobSchema.safeParse({ ...job, attempts: 4 }).success, false);
+  assert.equal(documentJobSchema.safeParse({ ...job, failure: "raw internal exception" }).success, false);
+});

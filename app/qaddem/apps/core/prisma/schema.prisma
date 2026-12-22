@@ -19,14 +19,57 @@ enum Stage {
 }
 
 model Application {
-  id        String   @id @default(uuid()) @db.Uuid
-  ownerId   String   @db.Uuid
-  company   String
-  role      String
-  stage     Stage    @default(WISHLIST)
-  createdAt DateTime @default(now())
+  id               String            @id @default(uuid()) @db.Uuid
+  ownerId          String            @db.Uuid
+  company          String
+  role             String
+  url              String?
+  source           String?
+  location         String?
+  stage            Stage             @default(WISHLIST)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  appliedAt        DateTime?
+  cvVersionId      String?           @db.Uuid
+  cvVersion        DocumentVersion?  @relation(fields: [cvVersionId], references: [id], onDelete: SetNull)
+  postingRevisions PostingRevision[]
+  notes            ApplicationNote[]
+  stageHistory     StageChange[]
 
   @@index([ownerId, createdAt])
+}
+
+model PostingRevision {
+  id            String      @id @default(uuid()) @db.Uuid
+  applicationId String      @db.Uuid
+  revision      Int
+  text          String
+  createdAt     DateTime    @default(now())
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, revision])
+}
+
+model ApplicationNote {
+  id            String      @id @default(uuid()) @db.Uuid
+  applicationId String      @db.Uuid
+  text          String
+  createdAt     DateTime    @default(now())
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, createdAt])
+}
+
+model StageChange {
+  id            String      @id @default(uuid()) @db.Uuid
+  applicationId String      @db.Uuid
+  sequence      Int
+  fromStage     Stage?
+  toStage       Stage
+  createdAt     DateTime    @default(now())
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, sequence])
 }
 
 model Owner {
@@ -36,6 +79,7 @@ model Owner {
   passwordHash String
   sessions     Session[]
   googleIdentity GoogleIdentity?
+  jobs Job[]
 }
 
 model Session {
@@ -61,4 +105,61 @@ model OAuthAttempt {
   expiresAt       DateTime
 
   @@index([expiresAt])
+}
+
+enum DocumentStatus {
+  PENDING
+  STORED
+}
+
+model Document {
+  id        String            @id @default(uuid()) @db.Uuid
+  ownerId   String            @db.Uuid
+  title     String
+  createdAt DateTime          @default(now())
+  versions  DocumentVersion[]
+
+  @@index([ownerId])
+}
+
+model DocumentVersion {
+  id           String         @id @default(uuid()) @db.Uuid
+  documentId   String         @db.Uuid
+  revision     Int
+  filename     String
+  size         Int
+  status       DocumentStatus @default(PENDING)
+  createdAt    DateTime       @default(now())
+  storedAt     DateTime?
+  document     Document       @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  applications Application[]
+  job Job?
+
+  @@unique([documentId, revision])
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+model Job {
+  id                String          @id @default(uuid()) @db.Uuid
+  ownerId           String          @db.Uuid
+  documentVersionId String          @unique @db.Uuid
+  status            JobStatus       @default(QUEUED)
+  attempts          Int             @default(0)
+  availableAt       DateTime        @default(now())
+  leaseToken        String?         @db.Uuid
+  leaseExpiresAt    DateTime?
+  checksum          String?
+  failure           String?
+  owner             Owner           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  documentVersion   DocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Cascade)
+
+  @@index([status, availableAt])
+  @@index([status, leaseExpiresAt])
+  @@index([ownerId])
 }

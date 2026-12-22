@@ -1,3 +1,4 @@
+import type { SessionIdentity } from "@qaddem/contracts";
 import type { QueryClient } from "@tanstack/react-query";
 
 export class ApiError extends Error {
@@ -7,6 +8,10 @@ export class ApiError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+export function asError(error: unknown): Error {
+  return error instanceof Error ? error : new Error("Request failed");
 }
 
 export function apiErrorMessage(error: unknown, fallback: string): string {
@@ -39,6 +44,9 @@ async function responseError(response: Response): Promise<ApiError> {
 
 export const sessionKey = ["session"] as const;
 export const previewKey = ["preview"] as const;
+export const jobsKey = ["jobs"] as const;
+export const documentsKey = ["documents"] as const;
+export const applicationsKey = ["applications"] as const;
 export const googleStatusKey = ["google-status"] as const;
 
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -57,7 +65,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
 
 export async function getSession(signal?: AbortSignal) {
   try {
-    return await request<{ email: string }>("auth/me", { signal });
+    return await request<SessionIdentity>("auth/me", { signal });
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return null;
     throw error;
@@ -67,6 +75,12 @@ export async function getSession(signal?: AbortSignal) {
 export async function clearSession(client: QueryClient) {
   await client.cancelQueries({ queryKey: sessionKey });
   await client.cancelQueries({ queryKey: previewKey });
+  await client.cancelQueries({ queryKey: applicationsKey });
+  await client.cancelQueries({ queryKey: documentsKey });
+  await client.cancelQueries({ queryKey: jobsKey });
   client.removeQueries({ queryKey: previewKey });
+  client.removeQueries({ queryKey: applicationsKey });
+  client.removeQueries({ queryKey: documentsKey });
+  client.removeQueries({ queryKey: jobsKey });
   client.setQueryData(sessionKey, null);
 }

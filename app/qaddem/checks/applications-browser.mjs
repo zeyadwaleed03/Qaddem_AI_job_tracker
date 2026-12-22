@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+const origin = new URL(process.env.QADDEM_SMOKE_ORIGIN ?? "http://localhost:3000");
+assert.ok(["localhost", "127.0.0.1"].includes(origin.hostname));
+const profile = await mkdtemp(join(tmpdir(), "qaddem-applications-browser-"));
+const chrome = spawn(process.env.CHROME_BIN ?? "google-chrome", [
+  "--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+  "--remote-debugging-port=0", "--user-data-dir=" + profile, "about:blank",
+], { stdio: "ignore" });
+
+const chromeExited = new Promise(resolve => { chrome.once("exit", resolve); chrome.once("error", resolve); });
+
+async function until(check) {
+  for (let attempt = 0; attempt < 80; attempt++) {
+    try {
+      const value = await check();
+      if (value) return value;
+    } catch {}
+    await delay(250);
+  }
+  throw new Error("Browser condition timed out");
+}
+
+let socket;
+try {
+  const port = await until(async () => (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n")[0]);
+  const target = await until(async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(item => item.type === "page"));
+  socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener("open", resolve, { once: true });
+    socket.addEventListener("error", reject, { once: true });
+  });
+  let id = 0;
+  const pending = new Map();
+  socket.addEventListener("message", event => {
+    const response = JSON.parse(event.data);
+    const callback = pending.get(response.id);
+    if (!callback) return;
+    pending.delete(response.id);
+    response.error ? callback.reject(new Error(response.error.message)) : callback.resolve(response.result);
+  });
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    pending.set(++id, { resolve, reject });
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+  const evaluate = async expression => {
+    const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    if (result.exceptionDetails) throw new Error("Browser evaluation failed");
+    return result.result.value;
+  };
+  const waitFor = async expression => {
+    try { return await until(() => evaluate(expression)); }
+    catch { throw new Error("Browser assertion timed out: " + expression); }
+  };
+  const click = async label => {
+    const found = await evaluate(`(() => {
+      const item = [...document.querySelectorAll("button, a")].find(node => node.textContent.trim() === ${JSON.stringify(label)});
+      if (!item) return false;
+      item.click(); return true;
+    })()`);
+    assert.ok(found, label);
+  };
+  const fill = (selector, value) => evaluate(`(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, "value").set.call(element, ${JSON.stringify(value)});
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`);
+  const password = process.env.QADDEM_SYNTHETIC_PASSWORD;
+  assert.ok(password, "Provide a synthetic owner password for the isolated review stack");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: origin + "login" });
+  await waitFor('Boolean(document.querySelector("input[type=password]"))');
+  await fill('input[name=email]', "owner@example.test");
+  await fill('input[name=password]', password);
+  await click("Sign in");
+  await waitFor('location.pathname === "/applications"');
+  await waitFor(`document.querySelector('nav a[href="/applications"]')?.getAttribute("aria-current") === "page"`);
+  await evaluate('document.querySelector("main").style.minHeight = "160vh"; window.scrollTo(0, 300)');
+  await waitFor('scrollY > 100');
+  assert.equal(await evaluate('document.querySelector(".site-header").getBoundingClientRect().top'), 0);
+  await evaluate('window.scrollTo(0,0); document.querySelector("main").style.minHeight = ""');
+  await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 720, deviceScaleFactor: 1, mobile: false });
+  await waitFor(`document.querySelector('button[aria-label="Open navigation"]')?.getBoundingClientRect().width > 0`);
+  assert.ok(await evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'));
+  await evaluate(`document.querySelector('button[aria-label="Open navigation"]').focus()`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await waitFor('Boolean(document.querySelector("[role=menu]"))');
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await waitFor('!document.querySelector("[role=menu]")');
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await click("Documents");
+  await waitFor('location.pathname === "/documents" && document.body.innerText.includes("Upload CV")');
+  const pdfPath = join(profile, "synthetic.pdf");
+  await writeFile(pdfPath, "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n");
+  const setFile = async selector => {
+    const root = await send("DOM.getDocument");
+    const { nodeId } = await send("DOM.querySelector", { nodeId: root.root.nodeId, selector });
+    assert.ok(nodeId, selector);
+    await send("DOM.setFileInputFiles", { nodeId, files: [pdfPath] });
+  };
+  await fill('input[name=title]', "Synthetic CV");
+  await setFile('input[name=file]');
+  await click("Upload CV");
+  await waitFor('document.body.innerText.includes("Version 1") && document.body.innerText.includes("Stored")');
+  await setFile('article input[name=file]');
+  await click("Upload new version");
+  await waitFor('document.body.innerText.includes("Version 2") && document.querySelectorAll("article li").length === 2 && !document.body.innerText.includes("Upload pending")');
+  await waitFor('[...document.querySelectorAll("article li")].filter(node => node.innerText.includes("PDF checked")).length === 2');
+  await click("Applications");
+  await waitFor('location.pathname === "/applications" && document.body.innerText.includes("New application")');
+  await click("New application");
+  await fill('input[name=company]', "Synthetic Studio");
+  await fill('input[name=role]', "Frontend Engineer");
+  await fill('textarea[name=postingText]', "Synthetic posting");
+  await click("Create application");
+  await waitFor('document.body.innerText.includes("Application details") && document.body.innerText.includes("Frontend Engineer")');
+  await waitFor('Boolean([...document.querySelectorAll("select option")].find(option => option.textContent.includes("Synthetic CV")) )');
+  await evaluate(`(() => {
+    const select = [...document.querySelectorAll("select")].find(node => [...node.options].some(option => option.textContent.includes("Synthetic CV")));
+    const option = [...select.options].find(item => item.textContent.includes("Revision 1"));
+    select.value = option.value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  await waitFor('Boolean([...document.querySelectorAll("select")].find(node => node.selectedOptions[0]?.textContent.includes("Synthetic CV")))');
+  await click("Close");
+  await click("Board");
+  await waitFor('Boolean(document.querySelector("article select"))');
+  await evaluate(`(() => {
+    const stage = document.querySelector("article select");
+    stage.value = "APPLIED";
+    stage.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  await waitFor('document.querySelector("article select")?.value === "APPLIED" && document.querySelector("article")?.closest("section")?.querySelector("h3")?.textContent.includes("Applied")');
+  await click("Frontend Engineer");
+  await waitFor('document.body.innerText.includes("Stage history")');
+  await fill('textarea[required]', "Synthetic follow-up");
+  await click("Add note");
+  await waitFor('document.body.innerText.includes("Synthetic follow-up")');
+  await send("Page.reload");
+  await waitFor('document.body.innerText.includes("Frontend Engineer")');
+  await click("Frontend Engineer");
+  await waitFor('document.body.innerText.includes("Synthetic follow-up")');
+  assert.ok(await evaluate('document.body.innerText.includes("Wishlist → Applied")'));
+  await waitFor('Boolean([...document.querySelectorAll("select")].find(node => node.selectedOptions[0]?.textContent.includes("Synthetic CV") && node.selectedOptions[0]?.textContent.includes("Revision 1")))');
+  await click("Close");
+  await fill('input:not([name])', "missing synthetic result");
+  await waitFor('document.body.innerText.includes("No matching applications")');
+  await fill('input:not([name])', "Frontend");
+  await waitFor('document.body.innerText.includes("Frontend Engineer")');
+  await click("Frontend Engineer");
+  await waitFor('document.body.innerText.includes("Stage history")');
+  await click("Delete application");
+  await waitFor('Boolean(document.querySelector("[data-slot=alert-dialog-action]"))');
+  await evaluate('document.querySelector("[data-slot=alert-dialog-action]").click()');
+  await waitFor('document.body.innerText.includes("No matching applications")');
+  console.log("Browser PDF upload/versioning, CV attachment, application creation, board transition, notes, reload, search and deletion passed.");
+} finally {
+  socket?.close();
+  chrome.kill("SIGTERM");
+  await chromeExited;
+  await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
+}

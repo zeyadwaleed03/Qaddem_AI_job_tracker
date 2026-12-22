@@ -1,27 +1,25 @@
 "use client";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+
+
 import { useLocale, useTranslations } from "next-intl";
 import { localizedError } from "../localized-error";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { ApiError, clearSession, request } from "../api";
-import { features } from "../features";
+import { asError, ApiError, clearSession, request } from "../api";
 import { Screen } from "../screen";
 import { SessionError, useSession } from "../session-ui";
-
-const links = ["dashboard", ...features, "settings"] as const;
 
 export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   const t = useTranslations();
   const errors = useTranslations("errors");
   const locale = useLocale();
   const router = useRouter();
-  const pathname = usePathname();
   const client = useQueryClient();
   const session = useSession();
-  const [error, setError] = useState<{ value: unknown } | null>(null);
+  const [error, setError] = useState<{ value: Error } | null>(null);
   const logout = useMutation({
     mutationFn: async () => {
       try {
@@ -44,19 +42,19 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
       await clearSession(client);
       router.replace("/login");
     } catch (error) {
-      setError({ value: error });
+      setError({ value: asError(error) });
     } finally {
       logout.reset();
     }
   }
 
-  return <Screen>
-    {session.isError ? <SessionError error={session.error} retry={() => void session.refetch()} /> : !session.data ? <p role="status">{t("checkingSession")}</p> : <>
-      <div className="toolbar"><p><bdi>{session.data.email}</bdi></p><button onClick={() => void signOut()} disabled={logout.isPending}>{t("signOut")}</button></div>
-      <nav aria-label={t("workspace")} className="workspace-nav">
-        {links.map((path) => <Link key={path} href={"/" + path} aria-current={pathname === "/" + path ? "page" : undefined}>{path === "dashboard" || path === "settings" ? t(path) : t(`features.${path}.title`)}</Link>)}
-      </nav>
-      {error && <p role="alert">{localizedError(error.value, "logout", errors, locale)}</p>}
+  const account = session.data && !session.isError
+    ? { email: session.data.email, signingOut: logout.isPending, signOut: () => void signOut() }
+    : undefined;
+
+  return <Screen account={account}>
+    {session.isError ? <SessionError error={session.error} retry={() => void session.refetch()} /> : !account ? <p role="status">{t("checkingSession")}</p> : <>
+      {error && <Alert variant="destructive" className="mt-4"><AlertDescription>{localizedError(error.value, "logout", errors, locale)}</AlertDescription></Alert>}
       {children}
     </>}
   </Screen>;

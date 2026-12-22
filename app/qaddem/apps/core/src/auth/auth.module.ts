@@ -1,11 +1,14 @@
 import { Body, CanActivate, Controller, ExecutionContext, ForbiddenException, Get, HttpCode, HttpException, Injectable, Module, Post, Query, Req, Res, SetMetadata, UnauthorizedException } from "@nestjs/common";
 import { APP_GUARD, Reflector } from "@nestjs/core";
 import { Database } from "../database";
-import { validCredentials, verifyPassword } from "./password";
+import { verifyPassword } from "./password";
 import { publicOrigin, RequestContext, issueSession, sessionCookie, sessionToken, tokenHash } from "./session";
 
 import { GoogleProvider } from "./google";
 import { GoogleFlow, stateCookie } from "./google-flow";
+
+import { LoginDto, GoogleLinkDto } from "./dto/auth.dto";
+import type { SessionLoginResponse, GoogleStatusResponse, GoogleAuthorizationResponse, SessionIdentity } from "@qaddem/contracts";
 
 export const Public = () => SetMetadata("public", true);
 
@@ -60,14 +63,10 @@ class AuthController {
   @Public()
   @Post("login")
   @HttpCode(200)
-  async login(@Body() body: { email?: unknown; password?: unknown } | undefined,
-    @Req() request: RequestContext, @Res({ passthrough: true }) response: CookieResponse) {
+  async login(@Body() body: LoginDto,
+    @Req() request: RequestContext, @Res({ passthrough: true }) response: CookieResponse): Promise<SessionLoginResponse> {
     this.limiter.consume();
-    const email = body?.email;
-    const password = body?.password;
-    if (!validCredentials(email, password) || typeof password !== "string") {
-      throw new UnauthorizedException("Enter a valid email address and a password of 12–256 characters.");
-    }
+    const { email, password } = body;
 
     const owner = await this.db.owner.findUnique({ where: { singleton: 1 } });
     // Derive a key even for an unlisted email when an owner exists.
@@ -76,19 +75,19 @@ class AuthController {
       throw new UnauthorizedException("Email or password is incorrect.");
     }
     response.setHeader("Set-Cookie", await issueSession(this.db, owner.id, request));
-    return { email: owner.email };
+    return { id: owner.id, email: owner.email };
   }
 
   @Public()
   @Get("google/status")
-  async googleStatus() {
+  async googleStatus(): Promise<GoogleStatusResponse> {
     return { enabled: this.google.enabled() };
   }
 
   @Public()
   @Post("google/start")
   @HttpCode(200)
-  async googleStart(@Res({ passthrough: true }) response: CookieResponse) {
+  async googleStart(@Res({ passthrough: true }) response: CookieResponse): Promise<GoogleAuthorizationResponse> {
     this.limiter.consume();
     const result = await this.flow.start();
     response.setHeader("Set-Cookie", result.cookie);
@@ -97,13 +96,12 @@ class AuthController {
 
   @Post("google/link")
   @HttpCode(200)
-  async googleLink(@Body() body: { password?: unknown }, @Req() request: RequestContext,
+  async googleLink(@Body() body: GoogleLinkDto, @Req() request: RequestContext,
     @Res({ passthrough: true }) response: CookieResponse) {
     this.limiter.consume();
     const owner = await this.db.owner.findUnique({ where: { id: request.owner!.id } });
-    const password = body?.password;
-    if (!owner || typeof password !== "string" || password.length > 256 ||
-        !await verifyPassword(password, owner.passwordHash)) {
+    const { password } = body;
+    if (!owner || !await verifyPassword(password, owner.passwordHash)) {
       throw new UnauthorizedException("Password confirmation failed. Enter your current password and try again.");
     }
     const result = await this.flow.start(tokenHash(sessionToken(request)!));
@@ -126,8 +124,8 @@ class AuthController {
   }
 
   @Get("me")
-  me(@Req() request: RequestContext) {
-    return request.owner;
+  me(@Req() request: RequestContext): SessionIdentity {
+    return request.owner!;
   }
 
   @Post("logout")

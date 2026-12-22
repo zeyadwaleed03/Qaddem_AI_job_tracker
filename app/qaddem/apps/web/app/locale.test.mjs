@@ -27,7 +27,7 @@ test("English and Arabic catalogs have identical keys and valid ICU messages", a
   for (const [locale, messages] of [["en", en], ["ar", ar]]) {
     const t = createTranslator({ locale, messages, onError: (error) => { throw error; } });
     for (const key of keys(messages)) {
-      assert.ok(t(key, { feature: "Qaddem", origin: "http://localhost:3000", status: 503 }).trim());
+      assert.ok(t(key, { feature: "Qaddem", origin: "http://localhost:3000", status: 503, role: "Engineer", number: 2, size: 5, count: 2, count: 3 }).trim());
     }
   }
 });

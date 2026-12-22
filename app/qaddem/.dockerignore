@@ -9,7 +9,7 @@
 !apps/web/next.config.mjs
 !apps/web/postcss.config.mjs
 !packages/contracts/package.json
-!packages/contracts/index.ts
+!packages/contracts/**/*.ts
 !apps/core/prisma.config.ts
 !apps/core/prisma/**
 **/.env*

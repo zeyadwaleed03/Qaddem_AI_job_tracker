@@ -1,6 +1,6 @@
 import "reflect-metadata";
-import { Controller, Get, Module, ServiceUnavailableException } from "@nestjs/common";
-import { NestFactory } from "@nestjs/core";
+import { Controller, Get, Module, ServiceUnavailableException, ValidationPipe } from "@nestjs/common";
+import { APP_PIPE, NestFactory } from "@nestjs/core";
 import { Database } from "./database";
 import { AuthModule, Public } from "./auth/auth.module";
 import { DatabaseModule } from "./database.module";
@@ -33,13 +33,13 @@ class HealthController {
   }
 }
 
-@Module({ controllers: [HealthController], imports: [DatabaseModule, AuthModule, JobsModule, NotificationsModule, DiscoveryModule, AiCoachModule, DocumentsModule, ApplicationsModule] })
+@Module({ controllers: [HealthController], providers: [{ provide: APP_PIPE, useFactory: () => new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true, forbidUnknownValues: true }) }], imports: [DatabaseModule, AuthModule, JobsModule, NotificationsModule, DiscoveryModule, AiCoachModule, DocumentsModule, ApplicationsModule] })
 export class AppModule {}
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.enableShutdownHooks();
-  app.use((_request: unknown, response: { setHeader(name: string, value: string): void }, next: () => void) => {
+  app.use((_request: import("./auth/session").RequestContext, response: { setHeader(name: string, value: string): void }, next: () => void) => {
     response.setHeader("Cache-Control", "no-store");
     next();
   });

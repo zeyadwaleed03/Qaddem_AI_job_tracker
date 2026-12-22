@@ -82,9 +82,8 @@ Tailwind utilities through [app/styles.css](apps/web/app/styles.css).
 Use utilities such as `bg-background`, `text-ink`, `bg-primary`,
 `text-on-primary` and `rounded-control` for future components.
 
-Ink & Olive is the default palette. Dark Olive tokens activate when the root
-element has `data-theme="dark"`. FE-03 will add theme selection and
-persistence. Typography uses locally bundled fonts with system fallbacks.
+The theme token pairs provide Ink & Olive and Dark Olive. Typography uses
+locally bundled fonts with system fallbacks.
 The client tests compile the stylesheet and verify both palettes.
 
 ## Localization (FE-02)
@@ -104,6 +103,52 @@ Fontsource packages bundle IBM Plex Sans, Source Serif 4, IBM Plex Sans
 Arabic and Noto Naskh Arabic under the SIL Open Font License 1.1. Font files
 are served by Next.js locally. No browser request to a font CDN is needed.
 
+## Appearance (FE-03)
+
+The first visit follows the operating-system appearance automatically using CSS.
+The header sun/moon toggle and account settings let the user select Light or
+Dark Olive. An explicit choice overrides the system and persists.
+A preference cookie (`qaddem-theme`) persists the selection across navigation,
+reloads and sign-out on the same browser. Server-rendered markup carries the
+validated preference before hydration. No account data or model calls are
+involved. Both languages share the theme provider and semantic color tokens.
+Run the optional browser regression check with Chrome installed using
+`node checks/theme-browser.mjs` from this workspace against the local stack.
+Set `QADDEM_SMOKE_ORIGIN` for an alternate loopback port.
+
+## Shared UI components (FE-04)
+
+Use [shadcn/ui](https://ui.shadcn.com/docs) components from
+[app/components/ui](apps/web/app/components/ui/) and the
+[`cn` class helper](apps/web/app/lib/utils.ts). The
+[components.json](apps/web/components.json) configuration maps the registry
+to this workspace. The source is adapted from the shadcn New York v4 registry
+under its [MIT license](apps/web/app/components/ui/LICENSE.md).
+
+The component set includes buttons, labels, inputs, textareas, native selects,
+checkboxes, alerts, badges, skeletons, separators, tables, tabs, dropdown
+menus, dialogs, confirmation dialogs, sheets and tooltips. The existing
+login and workspace controls consume the shared primitives. Radix supplies
+keyboard interaction and focus management for complex widgets. The locale
+provider sets Radix direction for Arabic and English.
+
+Use Qaddem’s semantic color and radius tokens. Keep interface text in the
+locale catalogs, and give each icon-only button an accessible name. The
+native select preserves browser keyboard support for the theme preference.
+Add feature-specific tests when using new dialogs, tabs or menus.
+
+## Workspace shell and authentication (FE-05–FE-06)
+
+The sticky header uses primary navigation links, a mobile menu, account actions
+and compact appearance and language controls. Applications is the signed-in
+landing page. Dashboard and feature previews remain accessible from More.
+The bilingual wordmark uses olive and ink. Bronze is reserved for small
+active navigation details. Login uses a continuous neutral surface, a local
+[Google brand mark](https://developers.google.com/identity/branding-guidelines)
+and consistent Lucide icons for meaningful actions. The existing private sign-in uses labeled fields, a password
+visibility control and localized errors. The browser appearance check also
+verifies the sticky header and password control on the login screen.
+
 ## Local TypeScript checks
 
 With Node.js 22 and Corepack, run these commands from app/qaddem/. The workspace pins pnpm in package.json.
@@ -115,3 +160,47 @@ corepack pnpm typecheck
 ```
 
 Keep shared types in packages/contracts. Run workspace commands here, where pnpm-workspace.yaml and pnpm-lock.yaml live.
+
+## Applications API and theme verification
+
+Task 1.6 exposes owner-scoped GET/POST /api/applications, GET/PATCH/DELETE /api/applications/:id and POST /api/applications/:id/notes. The session determines ownership. Posting revisions and stage history are append-only, and concurrent updates are serialized per application. The isolated persistence suite checks invalid moves, validation, foreign record access and cascading deletion. Task 1.7 connects these endpoints to the browser board and list.
+
+FE-03 adds light, dark and system preference controls. Run `node checks/theme-browser.mjs` against a running local stack with Chrome installed. Set `QADDEM_SMOKE_ORIGIN` for a different loopback review port. The browser check verifies theme switching, reload persistence and changing system color preferences.
+
+## Typed API conventions
+
+Shared Zod schemas and inferred TypeScript types live in feature folders under packages/contracts/ and are exported through the package root barrel. NestJS uses decorated DTO classes under each feature's dto/ directory for request validation. The global ValidationPipe rejects extra fields and invalid payloads. Keep Prisma models internal and map HTTP response data to the shared wire types. Treat unknown JSON, caught errors and provider parameters as untrusted inputs and narrow them at the boundary.
+
+The applications page provides list and board views, search and stage filtering, manual capture, editing, stage moves, notes and posting/stage history. Its API client parses shared response schemas and TanStack Query refreshes list/detail caches after writes. Sign-out clears private application data.
+
+## Private CV storage
+
+The CV library reserves a document version, then uploads PDF bytes through a signed owner-bound URL. Each reservation specifies a filename and exact byte size up to 5 MiB. Core verifies request content type, size, PDF header and EOF marker before storing it on the document-objects volume. Links expire after five minutes and restart invalidates them. Stored versions cannot be overwritten. The application detail view can attach any stored version belonging to the current owner. New CV versions leave earlier application references intact.
+
+The local adapter stores objects on a private filesystem volume. S3-compatible storage is a later exercise. PDF text extraction and full document parsing are Task 1.10. Recovery and deleted-record cleanup are later tasks. Keep personal CVs out of Git and use synthetic files in fixtures.
+
+## Durable document jobs (Task 1.9)
+
+After each successful PDF upload, the same PostgreSQL transaction records one
+job for the stored version. The migration also queues existing stored versions
+owned by the registered account. The NestJS core polls PostgreSQL once per
+second and processes one claim at a time. Claims are atomic using
+`FOR UPDATE SKIP LOCKED` and expire after 30 seconds. Failed work retries after
+two and four seconds, with three attempts per processing cycle. A lease token
+fences stale results, and an expired final claim becomes a failed job for review.
+The document processor checks the stored byte count and PDF markers and saves
+one SHA-256 checksum on the job. PDF parsing and text extraction remain 1.10.
+
+To try it, open Documents, upload a synthetic PDF, and wait for **PDF checked**
+on the version row. Upload a second version and check that both versions have
+independent processing statuses. A failed version shows its attempt count and
+a **Retry processing** button, which starts a fresh bounded retry cycle.
+The authenticated jobs API exposes owner-scoped statuses without file contents,
+checksums or internal errors. The existing PDF download and attachment flows
+remain available.
+
+Run `node --test checks/persistence.mjs` for the isolated queue checks,
+including concurrent claims, retry delays, expired leases, stale results,
+manual retry, duplicate enqueue, database grants and persistence across
+container recreation. The worker, storage and queue all use existing local
+resources with no provider calls.

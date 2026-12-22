@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 @import "./tokens.css";
 
 @layer base {
@@ -7,7 +8,7 @@
   }
 
   main {
-    @apply mx-auto my-[5vh] max-w-[62rem] px-4 py-8 sm:px-8;
+    @apply mx-auto w-full min-w-0 flex-1 px-4 py-8 sm:px-8;
   }
 
   h1 {
@@ -18,35 +19,32 @@
     @apply my-4 font-serif text-section-title font-semibold;
   }
 
-  nav {
-    @apply mt-8 flex flex-wrap gap-4;
-  }
 
-  a, button {
+  a:not([data-slot]), button:not([data-slot]) {
     @apply rounded-control bg-primary px-4 py-2.5 text-on-primary transition-colors motion-reduce:transition-none;
   }
 
-  button {
+  button:not([data-slot]) {
     @apply cursor-pointer disabled:cursor-not-allowed disabled:opacity-65;
   }
 
-  a:hover, button:not(:disabled):hover {
+  a:not([data-slot]):hover, button:not([data-slot]):not(:disabled):hover {
     @apply brightness-90;
   }
 
-  label {
+  label:not([data-slot]) {
     @apply mb-4 grid gap-2;
   }
 
-  input {
+  input:not([data-slot]), select:not([data-slot]) {
     @apply min-w-0 rounded-control border border-control-border bg-surface px-4 py-2.5 text-ink;
   }
 
-  :is(a, button, input):focus-visible {
+  :is(a, button, input, select):focus-visible {
     @apply outline-2 outline-offset-2 outline-primary;
   }
 
-  [role="alert"] {
+  [role="alert"]:not([data-slot]) {
     @apply mt-4 text-error;
   }
 
@@ -70,18 +68,6 @@
 
   .google-auth {
     @apply mt-5;
-  }
-
-  .workspace-nav {
-    @apply mb-6 mt-3 gap-2;
-  }
-
-  .workspace-nav a {
-    @apply border border-border bg-surface text-ink;
-  }
-
-  .workspace-nav a[aria-current="page"] {
-    @apply border-primary bg-primary text-on-primary;
   }
 
   .toolbar {
@@ -111,14 +97,183 @@
     line-height: 1.85;
   }
 
-  html[lang="ar"] :is(h1, h2) {
+  html[lang="ar"] :is(h1, h2):not([lang="en"]) {
     font-family: var(--font-arabic-serif);
     line-height: 1.55;
   }
 }
 
 @layer components {
-  .language-switch {
-    @apply border border-control-border bg-surface text-ink;
+  .header-inner {
+    @apply mx-auto flex min-h-16 w-full max-w-[100rem] items-center gap-1 px-3 sm:gap-3 sm:px-8;
   }
+
+  .brand-link {
+    @apply flex shrink-0 items-center gap-2 text-ink no-underline sm:me-6;
+  }
+
+  .brand-link span {
+    @apply font-arabic-serif text-2xl font-semibold leading-none text-primary sm:text-3xl;
+  }
+
+  .brand-link h1 {
+    @apply m-0 font-serif text-xl font-semibold leading-none tracking-tight sm:text-2xl;
+  }
+
+  .header-actions {
+    @apply ms-auto flex shrink-0 items-center gap-0.5 sm:gap-1;
+  }
+
+  .workspace-nav ~ .header-actions {
+    @apply ms-0;
+  }
+
+  .nav-link {
+    @apply relative inline-flex min-h-12 items-center gap-1 rounded-control px-3 text-sm font-medium text-muted no-underline whitespace-nowrap transition-colors hover:bg-selection hover:text-ink motion-reduce:transition-none;
+  }
+
+  .nav-link.is-active {
+    @apply bg-selection font-semibold text-primary;
+  }
+
+  .nav-link.is-active::after {
+    content: "";
+    @apply absolute inset-x-3 -bottom-2 h-[3px] rounded-control bg-accent;
+  }
+
+  [data-slot="dropdown-menu-item"][aria-current="page"] {
+    @apply bg-selection font-semibold text-ink;
+  }
+
+  .workspace-main {
+    @apply max-w-[100rem] py-8 sm:py-10 lg:px-10;
+  }
+
+  .public-main {
+    @apply max-w-[46rem] py-10 sm:py-16;
+  }
+
+  .public-main .login {
+    @apply mx-auto mt-0 w-full max-w-[29rem] overflow-hidden border bg-surface p-0;
+  }
+
+  .site-footer {
+    @apply mx-auto w-full max-w-[100rem] px-4 py-4 text-sm text-muted sm:px-8;
+  }
+
+  .site-footer nav {
+    @apply border-t border-border pt-4;
+  }
+
+  .site-footer a {
+    @apply rounded-control text-muted underline-offset-4 hover:text-ink hover:underline;
+  }
+
+  .language-switch {
+    @apply px-2 text-sm sm:px-3;
+  }
+
+  .theme-toggle {
+    @apply rounded-control;
+  }
+
+  .login form > [data-slot="button"], .login .google-auth > [data-slot="button"] {
+    @apply w-full;
+  }
+}
+
+@layer components {
+  .auth-intro {
+    @apply px-6 pt-8 pb-2 sm:px-9 sm:pt-10;
+  }
+
+  .auth-intro h2 {
+    @apply m-0 font-serif text-[1.85rem] font-semibold leading-tight tracking-tight sm:text-[2.1rem];
+  }
+
+  .auth-intro p {
+    @apply mb-0 mt-2 text-sm text-muted;
+  }
+
+  .auth-form {
+    @apply space-y-5 px-6 pt-5 pb-8 sm:px-9 sm:pt-6 sm:pb-9;
+  }
+
+  .auth-form label {
+    @apply mb-0;
+  }
+
+  .auth-form .google-auth {
+    @apply mt-6;
+  }
+
+  .auth-divider {
+    @apply flex items-center gap-3 text-sm text-muted;
+  }
+
+  .auth-divider::before, .auth-divider::after {
+    content: "";
+    @apply h-px flex-1 bg-border;
+  }
+
+  .password-control {
+    @apply relative;
+  }
+
+  .password-control button {
+    @apply absolute end-0 top-0 size-11 text-muted hover:text-ink;
+  }
+}
+
+/* Password fields read LTR while the icon follows the interface direction. */
+.password-control input {
+  padding-right: 3rem;
+}
+
+.password-control:dir(rtl) input {
+  padding-left: 3rem;
+  padding-right: 0.75rem;
+}
+
+@layer components {
+  .nav-link svg {
+    @apply size-[17px] shrink-0;
+  }
+
+  .nav-link.is-active svg {
+    @apply text-primary;
+  }
+
+  .field-with-icon {
+    @apply relative;
+  }
+
+  .field-with-icon > svg {
+    @apply pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted;
+  }
+
+  .search-field {
+    @apply min-w-0;
+  }
+
+  .google-mark {
+    @apply inline-flex size-6 shrink-0 items-center justify-center rounded-[3px] bg-white;
+  }
+
+
+}
+
+/* Use physical padding only when a field forces LTR inside Arabic UI. */
+.field-with-icon input { padding-inline-start: 2.75rem; }
+.field-with-icon:dir(rtl) input[dir="ltr"] { padding-left: 0.75rem; padding-right: 2.75rem; }
+
+/* Official Google button colors must override the shared outline variant. */
+.google-button {
+  background-color: light-dark(#ffffff, #131314);
+  border-color: light-dark(#747775, #8e918f);
+  color: light-dark(#1f1f1f, #e3e3e3);
+}
+
+.google-button:not(:disabled):hover {
+  background-color: light-dark(#f2f2f2, #272729);
 }
