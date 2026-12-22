@@ -192,7 +192,7 @@ The applications page provides list and board views, search and stage filtering,
 
 The CV library reserves a document version, then uploads PDF bytes through a signed owner-bound URL. Each reservation specifies a filename and exact byte size up to 5 MiB. Core verifies request content type, size, PDF header and EOF marker before storing it on the document-objects volume. Links expire after five minutes and restart invalidates them. Stored versions cannot be overwritten. The application detail view can attach any stored version belonging to the current owner. New CV versions leave earlier application references intact.
 
-The local adapter stores objects on a private filesystem volume. S3-compatible storage is a later exercise. PDF text extraction and full document parsing are Task 1.10. Recovery and deleted-record cleanup are later tasks. Keep personal CVs out of Git and use synthetic files in fixtures.
+The local adapter stores objects on a private filesystem volume. S3-compatible storage is a later exercise. PDF text extraction is handled by the background document job in Task 1.10. Recovery and deleted-record cleanup are later tasks. Keep personal CVs out of Git and use synthetic files in fixtures.
 
 ## Durable document jobs (Task 1.9)
 
@@ -204,9 +204,9 @@ second and processes one claim at a time. Claims are atomic using
 two and four seconds, with three attempts per processing cycle. A lease token
 fences stale results, and an expired final claim becomes a failed job for review.
 The document processor checks the stored byte count and PDF markers and saves
-one SHA-256 checksum on the job. PDF parsing and text extraction remain 1.10.
+one SHA-256 checksum on the job. Task 1.10 extends the same job to extract text.
 
-To try it, open Documents, upload a synthetic PDF, and wait for **PDF checked**
+To try it, open Documents, upload a synthetic text-based PDF, and wait for **Text ready**
 on the version row. Upload a second version and check that both versions have
 independent processing statuses. A failed version shows its attempt count and
 a **Retry processing** button, which starts a fresh bounded retry cycle.
@@ -219,3 +219,26 @@ including concurrent claims, retry delays, expired leases, stale results,
 manual retry, duplicate enqueue, database grants and persistence across
 container recreation. The worker, storage and queue all use existing local
 resources with no provider calls.
+
+## English and Arabic PDF text (Task 1.10)
+
+The core image includes the free Poppler `pdftotext` utility. The document
+processor sends PDF bytes through standard input to a local subprocess with a
+10-second timeout, a 1 MiB output limit and a 250,000-character text limit.
+No model, OCR service or network call is involved. Extracted Unicode text
+and its status are written atomically with the lease-fenced job result.
+The migration requeues earlier integrity-only successful and running jobs.
+
+In Documents, upload a text-based PDF and wait for **Text ready**. Select
+**Preview extracted text** beside the exact version to see its text, including
+Arabic lines in right-to-left reading order. Each version keeps its own
+result. Image-only PDFs display a no-readable-text message. An unreadable or
+password-protected PDF displays guidance to upload a new version. The
+original private file can still be downloaded.
+
+The owner-scoped text endpoint loads the selected version only, and its
+TanStack Query cache clears on sign-out. Use the synthetic PDFs in
+`checks/fixtures/` for local tests. The first two contain different English
+and Arabic text, and the scan contains a raster image with no text layer.
+Run the persistence suite and `node checks/applications-browser.mjs` on an
+isolated Compose stack. The latter requires a fresh synthetic owner.

@@ -127,7 +127,8 @@ async function verify() {
     const documentRequest = (path, method = "GET", body) => call("/documents" + path, {
       method, headers: scope, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    const pdf = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n");
+    const pdf = Buffer.from(fixtures["synthetic-cv"], "base64");
+    const pdf2 = Buffer.from(fixtures["synthetic-cv-v2"], "base64");
     const foreignDocument = await db.document.create({ data: {
       ownerId: foreign.ownerId, title: "Foreign CV",
       versions: { create: { revision: 1, filename: "foreign.pdf", size: pdf.length, status: "STORED" } },
@@ -135,6 +136,7 @@ async function verify() {
     const foreignVersion = foreignDocument.versions[0];
     assert.deepEqual(await (await documentRequest("")).json(), []);
     assert.equal((await documentRequest("/versions/" + foreignVersion.id + "/download-link", "POST")).status, 404);
+    assert.equal((await documentRequest("/versions/" + foreignVersion.id + "/text")).status, 404);
     assert.equal((await documentRequest("/versions/" + foreignVersion.id + "/upload-link", "POST")).status, 404);
     assert.equal((await documentRequest("/" + foreignDocument.id + "/versions", "POST", { filename: "new.pdf", size: pdf.length })).status, 404);
     for (const invalid of [
@@ -149,6 +151,7 @@ async function verify() {
     const reservation = await reserved.json();
     const versionPath = "/versions/" + reservation.version.id;
     assert.equal((await documentRequest(versionPath + "/download-link", "POST")).status, 409);
+    assert.equal((await documentRequest(versionPath + "/text")).status, 409);
     const uploadPdf = (url, bytes, type = "application/pdf") => call(url.slice("/api".length), {
       method: "PUT", headers: { cookie, origin, "content-type": type }, body: bytes,
     });
@@ -174,10 +177,10 @@ async function verify() {
     const appPath = "/" + appForCv.id;
     assert.equal((await applicationRequest(appPath, "PATCH", { cvVersionId: foreignVersion.id })).status, 404);
     assert.equal((await applicationRequest(appPath, "PATCH", { cvVersionId: reservation.version.id })).status, 200);
-    const next = await (await documentRequest("/" + reservation.documentId + "/versions", "POST", { filename: "cv-v2.pdf", size: pdf.length })).json();
+    const next = await (await documentRequest("/" + reservation.documentId + "/versions", "POST", { filename: "cv-v2.pdf", size: pdf2.length })).json();
     assert.equal(next.version.revision, 2);
     assert.equal((await applicationRequest(appPath, "PATCH", { cvVersionId: next.version.id })).status, 404);
-    assert.equal((await uploadPdf(next.url, pdf)).status, 200);
+    assert.equal((await uploadPdf(next.url, pdf2)).status, 200);
     assert.equal((await (await applicationRequest(appPath)).json()).cvVersionId, reservation.version.id);
     const docList = await (await documentRequest("")).json();
     assert.deepEqual(docList.map(item => item.id), [reservation.documentId]);
@@ -208,7 +211,7 @@ async function verify() {
     assert.equal((await call("/jobs/" + jobs[0].id + "/retry", { method: "POST", headers: scope })).status, 409);
     assert.equal((await call("/jobs/" + randomUUID() + "/retry", { method: "POST", headers: scope })).status, 404);
     assert.equal((await call("/jobs/" + jobs[0].id + "/retry", { method: "POST", headers: { origin } })).status, 401);
-    await db.job.update({ where: { id: jobs[0].id }, data: { status: "FAILED", attempts: 3, failure: "PROCESSING_FAILED", checksum: null } });
+    await db.job.update({ where: { id: jobs[0].id }, data: { status: "FAILED", attempts: 3, failure: "PROCESSING_FAILED", checksum: null, extractionStatus: null, extractedText: null } });
     assert.equal((await call("/jobs/" + jobs[0].id + "/retry", { method: "POST", headers: scope })).status, 204);
     for (let attempt = 0; attempt < 30; attempt++) {
       jobs = await (await call("/jobs", { headers: scope })).json();
@@ -216,6 +219,18 @@ async function verify() {
       await new Promise(resolve => setTimeout(resolve, 250));
     }
     assert.ok(jobs.every(job => job.status === "SUCCEEDED" && job.attempts === 1));
+    assert.ok(jobs.every(job => job.extractionStatus === "READY" && !("extractedText" in job)));
+    const firstText = await (await documentRequest(versionPath + "/text")).json();
+    const secondText = await (await documentRequest("/versions/" + next.version.id + "/text")).json();
+    assert.equal(firstText.versionId, reservation.version.id);
+    assert.equal(secondText.versionId, next.version.id);
+    assert.equal(firstText.status, "READY");
+    assert.ok(firstText.text.includes("Software Engineer - PostgreSQL"));
+    assert.ok(firstText.text.includes("مهندس برمجيات"));
+    assert.ok(secondText.text.includes("Platform Engineer - Kubernetes"));
+    assert.ok(secondText.text.includes("مهندس نظم"));
+    assert.equal((await call("/documents" + versionPath + "/text")).status, 401);
+    console.log("Owner-scoped bilingual text previews preserve distinct version results.");
     console.log("Document uploads produced exactly one completed background job per version.");
     console.log("Private PDF upload/download, versions, attachment, expiry, replay and owner isolation verified.");
     const expired = randomBytes(32).toString("hex");

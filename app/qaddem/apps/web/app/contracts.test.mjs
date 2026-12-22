@@ -40,8 +40,17 @@ test("PDF wire contracts reject unsafe filenames and oversize reservations", asy
 test("document job contracts validate status, attempts and bounded failure codes", async () => {
   const { documentJobSchema } = await import("@qaddem/contracts");
   const job = { id: "00000000-0000-4000-8000-000000000001", documentVersionId: "00000000-0000-4000-8000-000000000002",
-    status: "FAILED", attempts: 3, failure: "LEASE_EXPIRED" };
+    status: "FAILED", attempts: 3, failure: "LEASE_EXPIRED", extractionStatus: null };
   assert.equal(documentJobSchema.safeParse(job).success, true);
   assert.equal(documentJobSchema.safeParse({ ...job, attempts: 4 }).success, false);
   assert.equal(documentJobSchema.safeParse({ ...job, failure: "raw internal exception" }).success, false);
+});
+
+test("version text preview requires an explicit readable or terminal extraction result", async () => {
+  const { documentTextSchema } = await import("@qaddem/contracts");
+  const versionId = "00000000-0000-4000-8000-000000000001";
+  assert.ok(documentTextSchema.safeParse({ versionId, status: "READY", text: "مهندس برمجيات" }).success);
+  assert.ok(documentTextSchema.safeParse({ versionId, status: "NO_TEXT", text: null }).success);
+  assert.ok(!documentTextSchema.safeParse({ versionId, status: "INVALID_PDF", text: "unexpected" }).success);
+  assert.ok(!documentTextSchema.safeParse({ versionId, status: "READY", text: "" }).success);
 });

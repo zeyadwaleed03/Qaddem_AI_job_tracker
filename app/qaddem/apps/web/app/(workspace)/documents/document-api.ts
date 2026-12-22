@@ -1,5 +1,5 @@
 import {
-  documentJobsSchema, createDocumentInputSchema, documentListSchema, documentUploadSchema, documentVersionSchema,
+  documentJobsSchema, documentTextSchema, createDocumentInputSchema, documentListSchema, documentUploadSchema, documentVersionSchema,
   pdfVersionInputSchema, signedDocumentUrlSchema,
 } from "@qaddem/contracts";
 import { request } from "../../api";
@@ -13,6 +13,9 @@ const post = (body?: object): RequestInit => ({
 });
 
 export const documentsApi = {
+  async text(id: string, signal?: AbortSignal) {
+    return documentTextSchema.parse(await request(`documents/versions/${id}/text`, { signal }));
+  },
   async jobs(signal?: AbortSignal) {
     return documentJobsSchema.parse(await request("jobs", { signal }));
   },

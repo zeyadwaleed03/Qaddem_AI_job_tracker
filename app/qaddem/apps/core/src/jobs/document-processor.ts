@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { Database } from "../database";
 import type { Job } from "../generated/prisma/client";
 import { LocalObjectStorage } from "../documents/local-object-storage";
+import { extractPdfText } from "../documents/pdf-text";
 import { hasPdfMarkers } from "../documents/pdf-integrity";
 
 @Injectable()
@@ -18,6 +19,6 @@ export class DocumentProcessor {
     if (bytes.length !== version.size || !hasPdfMarkers(bytes)) {
       throw new Error("PDF integrity check failed.");
     }
-    return createHash("sha256").update(bytes).digest("hex");
+    return { checksum: createHash("sha256").update(bytes).digest("hex"), ...await extractPdfText(bytes) };
   }
 }

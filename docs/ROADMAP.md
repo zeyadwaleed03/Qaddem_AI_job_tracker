@@ -2,7 +2,7 @@
 
 The [product design](qaddem.md) defines what to build. The [architecture](architecture.md) shows where it runs. The current EC2 site stays available as a separate learning track. Build locally, release v1 and v1.1 on Compose, then rehearse on local k3s. The [zero-spend policy](FREE_ONLY.md) applies to every task, including CI and labs. EC2 requires verified Free Tier coverage. EKS remains a design exercise. See the [sprints and milestones](RELEASES.md).
 
-**Next implementation task — 1.10.** Complete English/Arabic PDF text extraction. The owner confirmed live Google sign-in; the full M1 and M2 reviews remain open. The v1 target is Sprint 8.
+**Next implementation task — 1.11.** Queue a fake AI match against a selected CV and posting revision. The owner confirmed live Google sign-in; the full M1 and M2 reviews remain open. The v1 target is Sprint 8.
 
 Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill result. Tasks are ordered within each phase unless marked optional or independent. Local work can proceed while cloud decisions are pending. No checkbox authorizes a deployment.
 
@@ -80,6 +80,12 @@ the Sprint 3 baseline; re-estimate before closing M2.
 | --- | --- | --- | --- |
 | 1.9 | PostgreSQL durable jobs, atomic claims, bounded retries, failed-job review, document processing, recovery and replay | A unique job is enqueued atomically with each stored PDF version. Core claims work with PostgreSQL row locks, uses 30-second leases and three automatic attempts, and stores a single integrity-check checksum. The owner-scoped jobs API and localized Documents UI expose status and manual retry. The [persistence suite](../app/qaddem/checks/persistence.mjs) passed, including [concurrent claims, expired lease recovery, stale-result rejection, backoff, failed-job retry and runtime grant checks](../app/qaddem/checks/jobs.cjs), API retry through the web proxy, previous auth/CRUD/document regressions and persistence across container recreation. Workspace type checks, production builds, 15 frontend tests, 15 isolated smoke tests and the browser upload/version/attachment/board demo passed. | Task acceptance met locally with zero external service calls. Full English/Arabic extraction remains 1.10. The Sprint 4 demonstration in the release plan calls for one extraction on duplicate delivery. The local demo proves one integrity result, with the extraction demonstration open until 1.10. Full M2 review and hosted CI remain open. |
 
+### Sprint 5 — CV text and matching (M3)
+
+| Scope | Planned outcome | Observed result and evidence | Assessment and next action |
+| --- | --- | --- | --- |
+| 1.10 (2026-12-23) | Extract English and Arabic text-based PDFs, handle malformed and scanned files, preview exact versions with RTL display | Local Poppler extraction runs with bounded runtime and output in the existing core job. The lease-fenced result stores Unicode text and an explicit extraction status per version. An owner-scoped endpoint and inline bilingual preview present the selected version. The [persistence suite](../app/qaddem/checks/persistence.mjs) passed two distinct bilingual CV revisions, malformed/image-only results, authorization, migration of synthetic legacy jobs, replay fencing, bounded retries and persistence after restart. Workspace type checks, production builds, 16 frontend tests, 16 isolated smoke tests, VM isolation and pre-commit passed. The [browser journey](../app/qaddem/checks/applications-browser.mjs) verified text preview and version switching, 320px EN/AR, tablet dark/light, RTL Arabic lines, scanned/unreadable guidance and the existing application workflow. Reviewed the rendered synthetic preview. | Met locally at zero additional cost. Duplicate delivery produces one extracted result, fulfilling that Sprint 4 demo criterion. OCR and AI matching remain separate scope. Full M2/M3 reviews and hosted CI remain open. Next 1.11. |
+
 ## Phase 0 — Repository and VM baseline
 
 - [x] 0.1 Document EC2, remote layout, Terraform state handling and [EKS direction](adr/0001-use-eks-as-target-platform.md). Add Makefile, editor settings and ADR/runbook templates.
@@ -102,7 +108,7 @@ the Sprint 3 baseline; re-estimate before closing M2.
 - [x] 1.7 Connect board, search and list views. Verify moving a card, adding a note and reloading the timeline.
 - [x] 1.8 Add private object storage and signed PDF upload/download. Validate ownership, size and content. Preserve version links and test expiration.
 - [x] 1.9 Add PostgreSQL-backed durable jobs, atomic claims, bounded retries and failed-job review. Run the document processor. Test recovery and replay before matching.
-- [ ] 1.10 Extract English and Arabic text-based PDFs. Test right-to-left display, malformed and scanned inputs, text preview and version selection.
+- [x] 1.10 Extract English and Arabic text-based PDFs. Test right-to-left display, malformed and scanned inputs, text preview and version selection.
 - [ ] 1.11 Implement the AI coach module using the shared database and durable jobs. Queue a fake match and display status, evidence and gaps.
 - [ ] 1.12 Add an opt-in free hosted client with a hard stop or local inference, minimized inputs, per-owner usage limits, caching, timeout handling and validated results. Test zero calls on refusal or exhausted budget.
 - [ ] 1.13 Evaluate synthetic matches, unsupported claims and malicious posting text. Interrupt background processing and verify recovery and board responsiveness.

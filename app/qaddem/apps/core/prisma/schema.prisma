@@ -146,6 +146,12 @@ enum JobStatus {
   FAILED
 }
 
+enum PdfExtractionStatus {
+  READY
+  NO_TEXT
+  INVALID_PDF
+}
+
 model Job {
   id                String          @id @default(uuid()) @db.Uuid
   ownerId           String          @db.Uuid
@@ -156,6 +162,8 @@ model Job {
   leaseToken        String?         @db.Uuid
   leaseExpiresAt    DateTime?
   checksum          String?
+  extractionStatus  PdfExtractionStatus?
+  extractedText     String?
   failure           String?
   owner             Owner           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   documentVersion   DocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Cascade)

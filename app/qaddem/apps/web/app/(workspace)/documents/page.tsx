@@ -1,7 +1,7 @@
 "use client";
 
-import { Download, FileText, FileUp, RotateCcw } from "lucide-react";
-import { useEffect, type FormEvent } from "react";
+import { Download, FileText, FileUp, RotateCcw, Eye } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { maxPdfBytes } from "@qaddem/contracts";
@@ -23,6 +23,12 @@ export default function Page() {
   const t = useTranslations("documents");
   const locale = useLocale();
   const client = useQueryClient();
+  const [preview, setPreview] = useState<string | null>(null);
+  const text = useQuery({
+    queryKey: [...documentsKey, "text", preview],
+    queryFn: ({ signal }) => documentsApi.text(preview!, signal),
+    enabled: preview !== null,
+  });
   const documents = useQuery({ queryKey: documentsKey, queryFn: ({ signal }) => documentsApi.list(signal) });
   const jobs = useQuery({ queryKey: jobsKey, queryFn: ({ signal }) => documentsApi.jobs(signal), refetchInterval: 2000 });
   const jobsByVersion = new Map(jobs.data?.map(job => [job.documentVersionId, job]));
@@ -31,7 +37,7 @@ export default function Page() {
     client.invalidateQueries({ queryKey: documentsKey }), client.invalidateQueries({ queryKey: jobsKey }),
   ]) });
   const download = useMutation({ mutationFn: documentsApi.download, onSuccess: link => window.location.assign(link.url) });
-  const failure = documents.error ?? jobs.error ?? upload.error ?? download.error ?? retryJob.error;
+  const failure = documents.error ?? jobs.error ?? upload.error ?? download.error ?? retryJob.error ?? text.error;
   useEffect(() => {
     if (failure instanceof ApiError && failure.status === 401) void clearSession(client);
   }, [client, failure]);
@@ -72,9 +78,15 @@ export default function Page() {
             {item.status === "STORED" && <Button variant="outline" disabled={download.isPending} onClick={() => download.mutate(item.id)}><Download aria-hidden="true" />{t("download")}</Button>}
           </div>
           {item.status === "STORED" && job && <div className="flex flex-wrap items-center gap-2">
-            <span role="status">{t(`processing.${job.status}`)}{job.status === "FAILED" && ` · ${t("attempts", { count: job.attempts })}`}</span>
+            <span role="status">{job.status === "SUCCEEDED" && job.extractionStatus ? t(`extraction.${job.extractionStatus}`) : t(`processing.${job.status}`)}{job.status === "FAILED" && ` · ${t("attempts", { count: job.attempts })}`}</span>
+            {job.extractionStatus === "READY" && <Button variant="outline" aria-expanded={preview === item.id} onClick={() => setPreview(current => current === item.id ? null : item.id)}><Eye aria-hidden="true" />{t(preview === item.id ? "hideText" : "previewText")}</Button>}
             {job.status === "FAILED" && <Button variant="outline" disabled={retryJob.isPending} onClick={() => retryJob.mutate(job.id)}>{t("retryProcessing")}</Button>}
           </div>}
+          {preview === item.id && job?.extractionStatus === "READY" && <section aria-label={t("previewText")} className="min-w-0 rounded-control border border-border bg-background p-4">
+            {text.isPending ? <p role="status">{t("loadingText")}</p> : text.isError ? <Alert variant="destructive"><AlertDescription>{t("textError")}</AlertDescription></Alert> : text.data?.status === "READY" && <div className="max-h-96 overflow-auto whitespace-pre-wrap break-words text-sm leading-relaxed">
+              {text.data.text.split("\n").map((line, index) => <p key={index} dir="auto" className="m-0 min-h-4 [overflow-wrap:anywhere]">{line}</p>)}
+            </div>}
+          </section>}
           {item.status === "PENDING" && <form onSubmit={event => version(event, item.id, "retry")} className="grid gap-2">
             <Label className="grid gap-1">{t("retryFile")}<Input name="file" type="file" accept=".pdf,application/pdf" required /></Label>
             <Button disabled={upload.isPending} variant="outline"><RotateCcw aria-hidden="true" />{t("retry")}</Button>

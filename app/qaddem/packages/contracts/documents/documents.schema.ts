@@ -28,3 +28,12 @@ export const documentUploadSchema = signedDocumentUrlSchema.extend({
   documentId: z.uuid(), version: documentVersionSchema,
 });
 export type DocumentUpload = z.infer<typeof documentUploadSchema>;
+
+export const pdfExtractionStatusSchema = z.enum(["READY", "NO_TEXT", "INVALID_PDF"]);
+export type PdfExtractionStatus = z.infer<typeof pdfExtractionStatusSchema>;
+export const documentTextSchema = z.discriminatedUnion("status", [
+  z.object({ versionId: z.uuid(), status: z.literal("READY"), text: z.string().min(1).max(250_000) }),
+  z.object({ versionId: z.uuid(), status: z.literal("NO_TEXT"), text: z.null() }),
+  z.object({ versionId: z.uuid(), status: z.literal("INVALID_PDF"), text: z.null() }),
+]);
+export type DocumentText = z.infer<typeof documentTextSchema>;

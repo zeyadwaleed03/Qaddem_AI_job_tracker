@@ -11,7 +11,8 @@ async function verify() {
   const jobs = new JobsService(db);
   const storage = new LocalObjectStorage();
   const worker = new JobsWorker(jobs, new DocumentProcessor(db, storage));
-  const pdf = Buffer.from("%PDF-1.4\n%%EOF\n");
+  const pdf = Buffer.from(fixtures["synthetic-cv"], "base64");
+  const staleResult = { checksum: "stale", status: "READY", text: "stale" };
   try {
     const owner = await db.owner.findUniqueOrThrow({ where: { singleton: 1 }, select: { id: true } });
     const document = await db.document.create({
@@ -41,7 +42,7 @@ async function verify() {
     assert.equal(second.id, first.id);
     assert.equal(second.attempts, 2);
     assert.notEqual(second.leaseToken, first.leaseToken);
-    assert.equal((await jobs.succeed(first, "stale")).count, 0);
+    assert.equal((await jobs.succeed(first, staleResult)).count, 0);
     assert.equal((await jobs.fail(first)).count, 0);
     await jobs.fail(second);
     assert.equal(await jobs.claim(), undefined, "retry must wait for backoff");
@@ -63,7 +64,7 @@ async function verify() {
     row = await db.job.findUniqueOrThrow({ where: { id: first.id } });
     assert.equal(row.status, "FAILED");
     assert.equal(row.failure, "LEASE_EXPIRED");
-    assert.equal((await jobs.succeed(finalClaim, "stale")).count, 0);
+    assert.equal((await jobs.succeed(finalClaim, staleResult)).count, 0);
 
     await storage.put(versionId, pdf);
     await jobs.retry(owner.id, first.id);
@@ -74,6 +75,28 @@ async function verify() {
     assert.equal(row.checksum, createHash("sha256").update(pdf).digest("hex"));
     assert.equal(await jobs.claim(), undefined);
     assert.equal(await db.job.count({ where: { documentVersionId: versionId } }), 1);
+    assert.equal(row.extractionStatus, "READY");
+    assert.ok(row.extractedText.includes("مهندس برمجيات"));
+    for (const [name, bytes, expected] of [
+      ["scanned", Buffer.from(fixtures["synthetic-scan"], "base64"), "NO_TEXT"],
+      ["malformed", Buffer.from("%PDF-1.4\n%%EOF\n"), "INVALID_PDF"],
+    ]) {
+      const fixture = await db.document.create({
+        data: { ownerId: owner.id, title: name, versions: {
+          create: { revision: 1, filename: name + ".pdf", size: bytes.length, status: "STORED" },
+        } }, include: { versions: true },
+      });
+      const id = fixture.versions[0].id;
+      await storage.put(id, bytes);
+      await db.$transaction(tx => jobs.enqueue(tx, owner.id, id));
+      await worker.runOnce();
+      const result = await db.job.findUniqueOrThrow({ where: { documentVersionId: id } });
+      assert.equal(result.status, "SUCCEEDED");
+      assert.equal(result.attempts, 1);
+      assert.equal(result.extractionStatus, expected);
+      assert.equal(result.extractedText, null);
+    }
+    console.log("Scanned and malformed PDFs produce distinct terminal extraction statuses.");
     console.log("Atomic claims, bounded retries, lease recovery, replay fencing, ownership and failed-job retry verified.");
   } finally {
     await db.$disconnect();

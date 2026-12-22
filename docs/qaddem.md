@@ -25,7 +25,7 @@ The owner approved public signup for Qaddem in a later release. Each account has
 ## Product workflow across releases
 
 1. Paste posting text into a Wishlist draft. Save immediately, then review extracted fields before merging them. Keep manual edits when a late result arrives.
-2. Upload a PDF of up to 5 MiB through a short-lived signed URL to private storage. The local adapter stores objects on a core-only volume; text extraction and full parsing arrive in 1.10. Confirm ownership, object size and type before processing. Attach an exact CV version to the application so later edits preserve history.
+2. Upload a PDF of up to 5 MiB through a short-lived signed URL to private storage. The local adapter stores objects on a core-only volume; local text extraction in 1.10 handles English and Arabic text-based PDFs and identifies image-only or unreadable PDFs. Confirm ownership, object size and type before processing. Attach an exact CV version to the application so later edits preserve history.
 3. Compare that version with the posting. Show strengths, gaps, keywords and supporting CV excerpts. Offer editable cover letters and follow-up drafts. The user decides what to send.
 4. Schedule follow-ups after a configurable interval and interview reminders a day ahead. Check due reminders every 15 minutes. Cancel obsolete reminders on stage changes.
 5. Review applications per week, stage funnel, response rate, time in stage and results by source. Show a prior application date for a repeat company or role. Suggest closing stale records and wait for confirmation.
