@@ -3,7 +3,7 @@ import type { IncomingMessage } from "node:http";
 import { Database } from "../database";
 import { JobsService } from "../jobs/jobs.service";
 import type { DocumentVersion as VersionRow } from "../generated/prisma/client";
-import type { CreateDocumentInput, PdfVersionInput, Document, DocumentVersion, DocumentUpload } from "@qaddem/contracts";
+import type { CreateDocumentInput, PdfVersionInput, Document, DocumentVersion, DocumentUpload, DocumentText } from "@qaddem/contracts";
 import { DocumentLinks } from "./document-links";
 import { LocalObjectStorage } from "./local-object-storage";
 import { hasPdfMarkers } from "./pdf-integrity";
@@ -86,6 +86,21 @@ export class DocumentsService {
     const version = await this.version(ownerId, id);
     if (version.status !== "PENDING") throw new ConflictException("This PDF version has already been stored.");
     return this.links.create("upload", ownerId, id);
+  }
+
+  async text(ownerId: string, id: string): Promise<DocumentText> {
+    await this.version(ownerId, id);
+    const job = await this.db.job.findFirst({
+      where: { ownerId, documentVersionId: id, status: "SUCCEEDED", documentVersion: { document: { ownerId } } },
+      select: { extractionStatus: true, extractedText: true },
+    });
+    if (job?.extractionStatus === "READY" && job.extractedText) {
+      return { versionId: id, status: "READY", text: job.extractedText };
+    }
+    if (job?.extractionStatus === "NO_TEXT" || job?.extractionStatus === "INVALID_PDF") {
+      return { versionId: id, status: job.extractionStatus, text: null };
+    }
+    throw new ConflictException("PDF text processing is pending or failed.");
   }
 
   async downloadLink(ownerId: string, id: string) {

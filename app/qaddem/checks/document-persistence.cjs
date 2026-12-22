@@ -10,15 +10,19 @@ async function verify() {
       where: { ownerId: owner.id, title: "Synthetic CV" }, include: { versions: true },
     });
     const stored = new LocalObjectStorage();
-    const expected = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n");
+    const expected = [Buffer.from(fixtures["synthetic-cv"], "base64"), Buffer.from(fixtures["synthetic-cv-v2"], "base64")];
     assert.equal(document.versions.length, 2);
     for (const version of document.versions) {
       assert.equal(version.status, "STORED");
-      assert.deepEqual(await stored.get(version.id), expected);
+      assert.deepEqual(await stored.get(version.id), expected[version.revision - 1]);
     }
     const jobs = await db.job.findMany({ where: { ownerId: owner.id } });
-    assert.equal(jobs.length, 3);
+    assert.equal(jobs.length, 5);
     assert.ok(jobs.every(job => job.status === "SUCCEEDED" && job.checksum));
+    assert.equal(jobs.filter(job => job.extractionStatus === "READY").length, 3);
+    assert.equal(jobs.filter(job => job.extractionStatus === "NO_TEXT").length, 1);
+    assert.equal(jobs.filter(job => job.extractionStatus === "INVALID_PDF").length, 1);
+    assert.ok(jobs.find(job => job.documentVersionId === document.versions.find(version => version.revision === 1).id).extractedText.includes("مهندس برمجيات"));
     console.log("PDF version metadata and bytes survived recreation.");
   } finally {
     await db.$disconnect();

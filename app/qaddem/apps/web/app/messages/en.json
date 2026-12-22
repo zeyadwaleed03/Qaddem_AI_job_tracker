@@ -173,6 +173,15 @@
       "FAILED": "Processing failed"
     },
     "attempts": "Attempts: {count}",
+    "extraction": {
+      "READY": "Text ready",
+      "NO_TEXT": "No readable text. Upload a text-based PDF.",
+      "INVALID_PDF": "PDF unreadable or password-protected. Upload a new version."
+    },
+    "previewText": "Preview extracted text",
+    "hideText": "Hide text",
+    "loadingText": "Loading text…",
+    "textError": "Unable to load extracted text.",
     "retryProcessing": "Retry processing",
     "error": "Unable to complete the document request. Check the PDF and try again."
   }

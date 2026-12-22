@@ -1,16 +1,19 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import type { DocumentJob } from "@qaddem/contracts";
+import type { PdfTextResult } from "../documents/pdf-text";
 import { Database } from "../database";
 import type { Job, Prisma } from "../generated/prisma/client";
 
 const maxAttempts = 3;
 const leaseSeconds = 30;
 
-function serialize(job: Job): DocumentJob {
+type JobSummary = Pick<Job, "id" | "documentVersionId" | "status" | "attempts" | "failure" | "extractionStatus">;
+
+function serialize(job: JobSummary): DocumentJob {
   return {
     id: job.id, documentVersionId: job.documentVersionId, status: job.status,
-    attempts: job.attempts,
+    attempts: job.attempts, extractionStatus: job.extractionStatus,
     failure: job.failure === "LEASE_EXPIRED" ? "LEASE_EXPIRED" : job.failure ? "PROCESSING_FAILED" : null,
   };
 }
@@ -29,6 +32,7 @@ export class JobsService {
   async list(ownerId: string): Promise<DocumentJob[]> {
     const jobs = await this.db.job.findMany({
       where: { ownerId, documentVersion: { document: { ownerId } } },
+      select: { id: true, documentVersionId: true, status: true, attempts: true, failure: true, extractionStatus: true },
     });
     return jobs.map(serialize);
   }
@@ -37,7 +41,7 @@ export class JobsService {
     const where = { id, ownerId, documentVersion: { status: "STORED" as const, document: { ownerId } } };
     const updated = await this.db.job.updateMany({
       where: { ...where, status: "FAILED" },
-      data: { status: "QUEUED", attempts: 0, availableAt: new Date(), failure: null, checksum: null },
+      data: { status: "QUEUED", attempts: 0, availableAt: new Date(), failure: null, checksum: null, extractionStatus: null, extractedText: null },
     });
     if (updated.count) return;
     if (!await this.db.job.findFirst({ where, select: { id: true } })) throw new NotFoundException("Job not found.");
@@ -72,10 +76,10 @@ export class JobsService {
     return { id: job.id, status: "RUNNING" as const, leaseToken: job.leaseToken, leaseExpiresAt: { gt: new Date() } };
   }
 
-  async succeed(job: Job, checksum: string) {
+  async succeed(job: Job, result: PdfTextResult & { checksum: string }) {
     return this.db.job.updateMany({
       where: this.activeClaim(job),
-      data: { status: "SUCCEEDED", checksum, leaseToken: null, leaseExpiresAt: null, failure: null },
+      data: { status: "SUCCEEDED", checksum: result.checksum, extractionStatus: result.status, extractedText: result.text, leaseToken: null, leaseExpiresAt: null, failure: null },
     });
   }
 

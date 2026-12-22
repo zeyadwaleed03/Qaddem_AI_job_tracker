@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -98,22 +99,50 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await click("Documents");
   await waitFor('location.pathname === "/documents" && document.body.innerText.includes("Upload CV")');
-  const pdfPath = join(profile, "synthetic.pdf");
-  await writeFile(pdfPath, "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n");
-  const setFile = async selector => {
+  const pdfPath = fileURLToPath(new URL("./fixtures/synthetic-cv.pdf", import.meta.url));
+  const pdfPath2 = fileURLToPath(new URL("./fixtures/synthetic-cv-v2.pdf", import.meta.url));
+  const setFile = async (selector, path = pdfPath) => {
     const root = await send("DOM.getDocument");
     const { nodeId } = await send("DOM.querySelector", { nodeId: root.root.nodeId, selector });
     assert.ok(nodeId, selector);
-    await send("DOM.setFileInputFiles", { nodeId, files: [pdfPath] });
+    await send("DOM.setFileInputFiles", { nodeId, files: [path] });
   };
   await fill('input[name=title]', "Synthetic CV");
   await setFile('input[name=file]');
   await click("Upload CV");
   await waitFor('document.body.innerText.includes("Version 1") && document.body.innerText.includes("Stored")');
-  await setFile('article input[name=file]');
+  await setFile('article input[name=file]', pdfPath2);
   await click("Upload new version");
   await waitFor('document.body.innerText.includes("Version 2") && document.querySelectorAll("article li").length === 2 && !document.body.innerText.includes("Upload pending")');
-  await waitFor('[...document.querySelectorAll("article li")].filter(node => node.innerText.includes("PDF checked")).length === 2');
+  await waitFor('[...document.querySelectorAll("article li")].filter(node => node.innerText.includes("Text ready")).length === 2');
+  await click("Preview extracted text");
+  await waitFor('document.body.innerText.includes("Platform Engineer - Kubernetes") && document.body.innerText.includes("مهندس نظم")');
+  await click("Hide text");
+  await evaluate('[...document.querySelectorAll("article li")].find(node => node.innerText.includes("Version 1")).querySelector("button[aria-expanded]").click()');
+  await waitFor('document.body.innerText.includes("Software Engineer - PostgreSQL") && document.body.innerText.includes("مهندس برمجيات")');
+  assert.ok(await evaluate('[...document.querySelectorAll("section p[dir=auto]")].some(node => node.textContent.includes("مهندس برمجيات") && getComputedStyle(node).direction === "rtl")'));
+  await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 720, deviceScaleFactor: 1, mobile: false });
+  await waitFor('innerWidth === 320');
+  assert.ok(await evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'));
+  await evaluate('document.querySelector("button.language-switch").click()');
+  await waitFor('document.documentElement.dir === "rtl" && document.body.innerText.includes("مهندس برمجيات")');
+  assert.ok(await evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'));
+  await evaluate('document.querySelector("button.language-switch").click()');
+  await waitFor('document.documentElement.dir === "ltr"');
+  await send("Emulation.setDeviceMetricsOverride", { width: 768, height: 900, deviceScaleFactor: 1, mobile: false });
+  await waitFor('innerWidth === 768');
+  await evaluate('document.querySelector("button.theme-toggle").click()');
+  await waitFor('document.documentElement.dataset.theme === "dark"');
+  assert.ok(await evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'));
+  await evaluate('document.querySelector("button.theme-toggle").click()');
+  await waitFor('document.documentElement.dataset.theme === "light"');
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  if (process.env.QADDEM_PREVIEW_SCREENSHOT) {
+    await evaluate(`document.querySelector('section[aria-label="Preview extracted text"]').scrollIntoView({block:"center"})`);
+    const screenshot = await send("Page.captureScreenshot", { format: "png" });
+    await writeFile(process.env.QADDEM_PREVIEW_SCREENSHOT, Buffer.from(screenshot.data, "base64"));
+  }
+  await click("Hide text");
   await click("Applications");
   await waitFor('location.pathname === "/applications" && document.body.innerText.includes("New application")');
   await click("New application");
@@ -161,7 +190,19 @@ try {
   await waitFor('Boolean(document.querySelector("[data-slot=alert-dialog-action]"))');
   await evaluate('document.querySelector("[data-slot=alert-dialog-action]").click()');
   await waitFor('document.body.innerText.includes("No matching applications")');
-  console.log("Browser PDF upload/versioning, CV attachment, application creation, board transition, notes, reload, search and deletion passed.");
+  await click("Documents");
+  await waitFor('location.pathname === "/documents" && document.body.innerText.includes("Upload CV")');
+  await fill('input[name=title]', "Synthetic scan");
+  await setFile('input[name=file]', fileURLToPath(new URL("./fixtures/synthetic-scan.pdf", import.meta.url)));
+  await click("Upload CV");
+  await waitFor('document.body.innerText.includes("No readable text. Upload a text-based PDF.")');
+  const invalidPath = join(profile, "malformed.pdf");
+  await writeFile(invalidPath, "%PDF-1.4\n%%EOF\n");
+  await fill('input[name=title]', "Malformed fixture");
+  await setFile('input[name=file]', invalidPath);
+  await click("Upload CV");
+  await waitFor('document.body.innerText.includes("PDF unreadable or password-protected. Upload a new version.")');
+  console.log("Browser PDF upload, bilingual text previews, versioning, scanned/malformed guidance, CV attachment, application creation, board transition, notes, reload, search and deletion passed.");
 } finally {
   socket?.close();
   chrome.kill("SIGTERM");

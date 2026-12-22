@@ -12,6 +12,13 @@ test("restricted core persists a Wishlist entry across database recreation", (t)
   const compose = (...command) => execFileSync("docker", [...args, ...command], {
     env: testEnv, stdio: "inherit",
   });
+  // Only synthetic fixture bytes are embedded in the scripts sent over stdin.
+  const fixtures = Object.fromEntries(["synthetic-cv", "synthetic-cv-v2", "synthetic-scan"].map(name =>
+    [name, readFileSync(`checks/fixtures/${name}.pdf`).toString("base64")]));
+  const fixtureScript = name => Buffer.concat([
+    Buffer.from(`const fixtures = ${JSON.stringify(fixtures)};\n`),
+    readFileSync(`checks/${name}.cjs`),
+  ]);
   const owner = randomUUID();
   const id = randomUUID();
   const check = (mode) => execFileSync("docker", [
@@ -28,6 +35,17 @@ test("restricted core persists a Wishlist entry across database recreation", (t)
   t.after(() => compose("down", "--remove-orphans", "--volumes", "--rmi", "local"));
   compose("up", "--build", "--wait", "core");
   checkDatabaseHealthLogs();
+  // Verify the real migration against synthetic pre-1.10 job states in a scratch
+  // schema and roll it back. The fixture never touches the application tables.
+  execFileSync("docker", [...args, "exec", "-T", "--user", "postgres", "db",
+    "psql", "-X", "-d", "qaddem", "-v", "ON_ERROR_STOP=1"], {
+    env: testEnv, stdio: ["pipe", "inherit", "inherit"],
+    input: Buffer.concat([
+      readFileSync("checks/pdf-upgrade.sql"),
+      readFileSync("apps/core/prisma/migrations/202612220005_pdf_text/migration.sql"),
+      readFileSync("checks/pdf-upgrade-verify.sql"),
+    ]),
+  });
   compose("exec", "-T", "core", "node", "-e", `
     const assert = require("node:assert/strict");
     delete process.env.PUBLIC_ORIGIN;
@@ -60,7 +78,7 @@ test("restricted core persists a Wishlist entry across database recreation", (t)
   assert.equal(second.status, 1);
   compose("run", "--no-deps", "--use-aliases", "-d", "web");
   execFileSync("docker", [...args, "exec", "-T", "core", "node", "-", password], {
-    env: testEnv, input: readFileSync("checks/auth.cjs"), stdio: ["pipe", "inherit", "inherit"],
+    env: testEnv, input: fixtureScript("auth"), stdio: ["pipe", "inherit", "inherit"],
   });
   execFileSync("docker", [...args, "exec", "-T", "core", "node", "-", password], {
     env: testEnv, input: readFileSync("checks/google.cjs"), stdio: ["pipe", "inherit", "inherit"],
@@ -68,11 +86,11 @@ test("restricted core persists a Wishlist entry across database recreation", (t)
   // Stop the polling worker so the deterministic queue test controls each claim.
   compose("stop", "core");
   execFileSync("docker", [...args, "run", "--rm", "--no-deps", "-T", "core", "node", "-"], {
-    env: testEnv, input: readFileSync("checks/jobs.cjs"), stdio: ["pipe", "inherit", "inherit"],
+    env: testEnv, input: fixtureScript("jobs"), stdio: ["pipe", "inherit", "inherit"],
   });
   compose("down", "--remove-orphans");
   compose("up", "--wait", "core");
   execFileSync("docker", [...args, "exec", "-T", "core", "node", "-"], {
-    env: testEnv, input: readFileSync("checks/document-persistence.cjs"), stdio: ["pipe", "inherit", "inherit"],
+    env: testEnv, input: fixtureScript("document-persistence"), stdio: ["pipe", "inherit", "inherit"],
   });
 });

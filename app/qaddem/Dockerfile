@@ -11,4 +11,7 @@ RUN corepack pnpm install --frozen-lockfile --ignore-scripts
 COPY --chown=node:node . .
 RUN corepack pnpm --filter @qaddem/core exec prisma generate
 RUN corepack pnpm typecheck && corepack pnpm --filter @qaddem/web test && corepack pnpm build
+USER 0:0
+RUN apk add --no-cache poppler-utils=25.12.0-r1
+USER 1000:1000
 ENV NODE_ENV=production

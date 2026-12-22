@@ -25,13 +25,13 @@ export class JobsWorker implements OnModuleInit, OnModuleDestroy {
   async runOnce() {
     const job = await this.jobs.claim();
     if (!job) return;
-    let checksum: string;
+    let result: Awaited<ReturnType<DocumentProcessor["process"]>>;
     try {
-      checksum = await this.processor.process(job);
+      result = await this.processor.process(job);
     } catch {
       await this.jobs.fail(job);
       return;
     }
-    await this.jobs.succeed(job, checksum);
+    await this.jobs.succeed(job, result);
   }
 }

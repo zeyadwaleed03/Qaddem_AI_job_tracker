@@ -42,6 +42,11 @@ class DocumentsController {
     return this.documents.uploadLink(request.owner!.id, id);
   }
 
+  @Get("versions/:id/text")
+  text(@Req() request: RequestContext, @Param("id", ParseUUIDPipe) id: string) {
+    return this.documents.text(request.owner!.id, id);
+  }
+
   @Post("versions/:id/download-link")
   downloadLink(@Req() request: RequestContext, @Param("id", ParseUUIDPipe) id: string) {
     return this.documents.downloadLink(request.owner!.id, id);
