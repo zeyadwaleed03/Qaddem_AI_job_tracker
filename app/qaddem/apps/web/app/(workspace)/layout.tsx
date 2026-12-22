@@ -1,5 +1,6 @@
 "use client";
 
+import { OnboardingProvider } from "@/components/onboarding-guide";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 
@@ -55,7 +56,7 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   return <Screen account={account}>
     {session.isError ? <SessionError error={session.error} retry={() => void session.refetch()} /> : !account ? <p role="status">{t("checkingSession")}</p> : <>
       {error && <Alert variant="destructive" className="mt-4"><AlertDescription>{localizedError(error.value, "logout", errors, locale)}</AlertDescription></Alert>}
-      {children}
+      <OnboardingProvider key={session.data!.id} ownerId={session.data!.id}>{children}</OnboardingProvider>
     </>}
   </Screen>;
 }

@@ -77,6 +77,7 @@ model Owner {
   singleton    Int       @unique @default(1)
   email        String    @unique
   passwordHash String
+  onboardingCompleted Boolean @default(false)
   sessions     Session[]
   googleIdentity GoogleIdentity?
   jobs Job[]

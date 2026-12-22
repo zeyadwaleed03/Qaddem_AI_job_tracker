@@ -18,6 +18,7 @@
     "hidePassword": "Hide password",
     "googleStarting": "Connecting to Google…"
   },
+  "onboarding": {"title": "Set up your workspace", "description": "Three optional steps to get started.", "progress": "Setup progress", "skipAll": "Skip setup", "skipStep": "Skip this step", "continue": "Continue", "back": "Back", "finish": "Finish setup", "saving": "Saving…", "saveError": "Unable to save your setup preference. Try again, or keep working below.", "settingsHeading": "Getting started", "restart": "Open setup guide", "language": {"label": "Language", "heading": "Choose your language", "description": "You can change this anytime in the header."}, "cv": {"label": "Your CV", "heading": "Add a CV", "description": "Upload a PDF in Documents, or continue without one. You can always add it later.", "action": "Open Documents"}, "job": {"label": "First job", "heading": "Track your first opportunity", "description": "Create a job in Applications using the New application button, or finish setup and return later.", "action": "Open Applications"}},
   "metaTitle": "Qaddem · Local workspace",
   "careerWorkspace": "Career workspace",
   "language": "Switch to Arabic",

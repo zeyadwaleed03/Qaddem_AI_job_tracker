@@ -43,6 +43,7 @@ async function responseError(response: Response): Promise<ApiError> {
 }
 
 export const sessionKey = ["session"] as const;
+export const onboardingKey = ["onboarding"] as const;
 export const previewKey = ["preview"] as const;
 export const jobsKey = ["jobs"] as const;
 export const documentsKey = ["documents"] as const;
@@ -74,10 +75,12 @@ export async function getSession(signal?: AbortSignal) {
 
 export async function clearSession(client: QueryClient) {
   await client.cancelQueries({ queryKey: sessionKey });
+  await client.cancelQueries({ queryKey: onboardingKey });
   await client.cancelQueries({ queryKey: previewKey });
   await client.cancelQueries({ queryKey: applicationsKey });
   await client.cancelQueries({ queryKey: documentsKey });
   await client.cancelQueries({ queryKey: jobsKey });
+  client.removeQueries({ queryKey: onboardingKey });
   client.removeQueries({ queryKey: previewKey });
   client.removeQueries({ queryKey: applicationsKey });
   client.removeQueries({ queryKey: documentsKey });
