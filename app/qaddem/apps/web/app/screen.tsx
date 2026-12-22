@@ -37,10 +37,14 @@ export function Screen({ children, account }: { children: ReactNode; account?: W
         {children}
       </main>
       <footer className="site-footer">
-        <nav aria-label={t("serviceHealth")} className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <a href="/healthz" data-slot="diagnostic-link">{t("webHealth")}</a>
-          <a href="/api/healthz" data-slot="diagnostic-link">{t("coreHealth")}</a>
-        </nav>
+        <div className="site-footer-inner">
+          <Link href={account ? "/applications" : "/"} className="footer-brand" aria-label={t("navigation.home")}>
+            <span lang="ar" dir="rtl">قدّم</span>
+            <span lang="en" dir="ltr">Qaddem</span>
+          </Link>
+          <p>{t("footer.tagline")}</p>
+          <span className="footer-copyright">© {new Date().getFullYear()} Qaddem</span>
+        </div>
       </footer>
     </div>
   );
