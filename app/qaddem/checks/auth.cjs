@@ -22,7 +22,7 @@ async function verify() {
   }
   const db = new Database();
   try {
-    for (const path of ["auth/me", "auth/onboarding", "applications", "documents", "ai-coach", "discovery", "notifications", "jobs"]) {
+    for (const path of ["auth/me", "auth/onboarding", "applications", "documents", "ai-coach/matches", "discovery", "notifications", "jobs"]) {
       assert.equal((await call("/" + path)).status, 401);
     }
     const invalidOrigin = await post("/auth/login", { email, password }, undefined, "http://other.test");
@@ -233,6 +233,146 @@ async function verify() {
     console.log("Owner-scoped bilingual text previews preserve distinct version results.");
     console.log("Document uploads produced exactly one completed background job per version.");
     console.log("Private PDF upload/download, versions, attachment, expiry, replay and owner isolation verified.");
+
+    const matchRequest = (path, method = "GET", body) => call("/ai-coach/matches" + path, {
+      method, headers: scope, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const waitForMatch = async id => {
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const response = await matchRequest("/" + id);
+        assert.equal(response.status, 200);
+        const match = await response.json();
+        if (match.status === "SUCCEEDED") return match;
+        assert.notEqual(match.status, "FAILED", JSON.stringify(match));
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+      throw new Error("Match did not complete in time");
+    };
+    assert.deepEqual(await (await matchRequest("")).json(), []);
+    for (const invalid of [
+      {},
+      { applicationId: appForCv.id, cvVersionId: reservation.version.id, ownerId: owner.id },
+      { applicationId: "not-a-uuid", cvVersionId: reservation.version.id },
+      { applicationId: appForCv.id, cvVersionId: reservation.version.id, postingRevisionId: "bad" },
+      { applicationId: appForCv.id, cvVersionId: reservation.version.id, postingRevisionId: null },
+    ]) assert.equal((await matchRequest("", "POST", invalid)).status, 400);
+    assert.equal((await matchRequest("", "POST", { applicationId: appForCv.id, cvVersionId: reservation.version.id })).status, 409);
+    const posting = await (await applicationRequest(appPath, "PATCH", {
+      postingText: "We need a Software Engineer with PostgreSQL and Arabic language skills. مهندس برمجيات مطلوب",
+    })).json();
+    assert.equal(posting.postingRevisions.length, 1);
+    const postingRevisionId = posting.postingRevisions[0].id;
+
+    const foreignAiApp = await db.application.create({ data: {
+      ownerId: foreign.ownerId, company: "Foreign AI", role: "Foreign role",
+      postingRevisions: { create: { revision: 1, text: "Foreign posting" } },
+    }, include: { postingRevisions: true } });
+    const foreignAiDoc = await db.document.create({ data: {
+      ownerId: foreign.ownerId, title: "Foreign AI CV",
+      versions: { create: { revision: 1, filename: "foreign-ai.pdf", size: pdf.length, status: "STORED" } },
+    }, include: { versions: true } });
+    assert.deepEqual(await (await matchRequest("?applicationId=" + foreignAiApp.id)).json(), []);
+    assert.equal((await matchRequest("", "POST", { applicationId: foreignAiApp.id, cvVersionId: reservation.version.id })).status, 404);
+    assert.equal((await matchRequest("", "POST", { applicationId: appForCv.id, cvVersionId: foreignAiDoc.versions[0].id })).status, 404);
+    assert.equal((await matchRequest("", "POST", {
+      applicationId: appForCv.id, cvVersionId: reservation.version.id,
+      postingRevisionId: foreignAiApp.postingRevisions[0].id,
+    })).status, 404);
+
+    const unreadyDoc = await db.document.create({ data: {
+      ownerId: owner.id, title: "Unready CV",
+      versions: { create: { revision: 1, filename: "unready.pdf", size: pdf.length, status: "STORED" } },
+    }, include: { versions: true } });
+    assert.equal((await matchRequest("", "POST", {
+      applicationId: appForCv.id, cvVersionId: unreadyDoc.versions[0].id,
+    })).status, 409);
+    assert.equal((await matchRequest("", "POST", {
+      applicationId: appForCv.id, cvVersionId: reservation.version.id, postingRevisionId: randomUUID(),
+    })).status, 404);
+
+    const createdMatch = await matchRequest("", "POST", {
+      applicationId: appForCv.id, cvVersionId: reservation.version.id, postingRevisionId,
+    });
+    assert.equal(createdMatch.status, 201);
+    const createdBody = await createdMatch.json();
+    assert.equal(createdBody.reused, false);
+    const match = createdBody.match;
+    assert.equal(match.applicationId, appForCv.id);
+    assert.equal(match.cvVersionId, reservation.version.id);
+    assert.equal(match.cvVersionRevision, 1);
+    assert.equal(match.postingRevisionId, postingRevisionId);
+    assert.equal(match.postingRevision, 1);
+    assert.equal(match.model, "fake-deterministic-coach-v1");
+    assert.equal(match.promptVersion, "match-v1");
+    assert.ok(["QUEUED", "RUNNING", "SUCCEEDED"].includes(match.status));
+    const { AiCoachService } = require("./apps/core/dist/ai-coach/ai-coach.service.js");
+    const coach = new AiCoachService(db);
+    assert.deepEqual(await coach.list(foreign.ownerId, appForCv.id), []);
+    await assert.rejects(coach.get(foreign.ownerId, match.id), error => error.status === 404);
+    await assert.rejects(coach.retry(foreign.ownerId, match.id), error => error.status === 404);
+    const done = await waitForMatch(match.id);
+    assert.ok(Number.isInteger(done.result.score) && done.result.score >= 0 && done.result.score <= 100);
+    assert.ok(done.result.strengths.length > 0);
+    assert.ok(done.result.keywords.length > 0);
+    assert.ok(done.result.evidence.some(item => item.source === "CV"));
+    assert.ok(done.result.evidence.some(item => item.source === "POSTING"));
+    assert.ok(done.result.evidence.every(item => ["CV", "POSTING"].includes(item.source) && typeof item.quote === "string"));
+    assert.ok(done.completedAt);
+
+    const reused = await matchRequest("", "POST", {
+      applicationId: appForCv.id, cvVersionId: reservation.version.id, postingRevisionId,
+    });
+    assert.equal(reused.status, 200);
+    const reusedBody = await reused.json();
+    assert.equal(reusedBody.reused, true);
+    assert.equal(reusedBody.match.id, match.id);
+    assert.equal(await db.matchAnalysis.count({ where: { applicationId: appForCv.id } }), 1);
+    assert.equal(await db.job.count({ where: { matchAnalysisId: match.id } }), 1);
+    assert.equal((await matchRequest("/" + match.id + "/retry", "POST")).status, 409);
+    const listed = await (await matchRequest("?applicationId=" + appForCv.id)).json();
+    assert.deepEqual(listed.map(item => item.id), [match.id]);
+    assert.equal((await matchRequest("?applicationId=bad")).status, 400);
+    assert.equal((await matchRequest("/" + randomUUID())).status, 404);
+
+    const secondPosting = await (await applicationRequest(appPath, "PATCH", {
+      postingText: "We need a Platform Engineer with Kubernetes, Docker and Linux. مهندس نظم",
+    })).json();
+    assert.equal(secondPosting.postingRevisions.length, 2);
+    const secondRevisionId = secondPosting.postingRevisions[1].id;
+    const oldAfterPosting = await (await matchRequest("/" + match.id)).json();
+    assert.equal(oldAfterPosting.postingRevision, 1);
+    assert.equal(oldAfterPosting.postingRevisionId, postingRevisionId);
+    const secondCreated = await matchRequest("", "POST", { applicationId: appForCv.id, cvVersionId: reservation.version.id });
+    assert.equal(secondCreated.status, 201);
+    const secondBody = await secondCreated.json();
+    assert.equal(secondBody.reused, false);
+    assert.equal(secondBody.match.postingRevision, 2);
+    assert.equal(secondBody.match.postingRevisionId, secondRevisionId);
+    assert.notEqual(secondBody.match.id, match.id);
+    const secondDone = await waitForMatch(secondBody.match.id);
+    assert.ok(secondDone.result);
+
+    const thirdCreated = await matchRequest("", "POST", {
+      applicationId: appForCv.id, cvVersionId: next.version.id, postingRevisionId: secondRevisionId,
+    });
+    assert.equal(thirdCreated.status, 201);
+    const thirdBody = await thirdCreated.json();
+    assert.equal(thirdBody.reused, false);
+    assert.equal(thirdBody.match.cvVersionRevision, 2);
+    assert.notEqual(thirdBody.match.id, secondBody.match.id);
+    await waitForMatch(thirdBody.match.id);
+    const history = await (await matchRequest("?applicationId=" + appForCv.id)).json();
+    assert.equal(history.length, 3);
+    assert.deepEqual(new Set(history.map(item => item.id)), new Set([match.id, secondBody.match.id, thirdBody.match.id]));
+    const rawJobs = await (await call("/jobs", { headers: scope })).json();
+    assert.equal(rawJobs.length, 2);
+    assert.ok(rawJobs.every(job => typeof job.documentVersionId === "string"));
+    console.log("AI coach fake match queue, reuse, revision and CV history, retry states, validation and ownership verified.");
+
+    await db.document.delete({ where: { id: unreadyDoc.id } });
+    await db.application.delete({ where: { id: foreignAiApp.id } });
+    await db.document.delete({ where: { id: foreignAiDoc.id } });
+
     const expired = randomBytes(32).toString("hex");
     await db.session.create({ data: { tokenHash: tokenHash(expired), ownerId: owner.id, expiresAt: new Date(0) } });
     const expiredSession = await call("/auth/me", { headers: { cookie: "qaddem=" + expired } });

@@ -54,3 +54,40 @@ test("version text preview requires an explicit readable or terminal extraction 
   assert.ok(!documentTextSchema.safeParse({ versionId, status: "INVALID_PDF", text: "unexpected" }).success);
   assert.ok(!documentTextSchema.safeParse({ versionId, status: "READY", text: "" }).success);
 });
+
+test("AI match contracts validate bounded scores, evidence and edge metadata", async () => {
+  const { matchRequestInputSchema, matchResultSchema, matchAnalysisSchema } = await import("@qaddem/contracts");
+  const ids = {
+    applicationId: "00000000-0000-4000-8000-000000000001",
+    cvVersionId: "00000000-0000-4000-8000-000000000002",
+    postingRevisionId: "00000000-0000-4000-8000-000000000003",
+  };
+  assert.equal(matchRequestInputSchema.safeParse(ids).success, true);
+  assert.equal(matchRequestInputSchema.safeParse({ ...ids, postingRevisionId: undefined }).success, true);
+  assert.equal(matchRequestInputSchema.safeParse({ ...ids, ownerId: ids.applicationId }).success, false);
+  assert.equal(matchRequestInputSchema.safeParse({ ...ids, cvVersionId: "invalid" }).success, false);
+  const result = {
+    score: 72,
+    strengths: ["Matches \"postgresql\" in both this CV version and the posting."],
+    missingSkills: ["No mention of \"kubernetes\" in this CV version."],
+    keywords: ["postgresql", "kubernetes"],
+    evidence: [
+      { source: "CV", quote: "Software Engineer with PostgreSQL" },
+      { source: "POSTING", quote: "We need PostgreSQL and Kubernetes" },
+    ],
+  };
+  assert.equal(matchResultSchema.safeParse(result).success, true);
+  assert.equal(matchResultSchema.safeParse({ ...result, score: 101 }).success, false);
+  assert.equal(matchResultSchema.safeParse({ ...result, score: 72.5 }).success, false);
+  assert.equal(matchResultSchema.safeParse({ ...result, evidence: [{ source: "OTHER", quote: "x" }] }).success, false);
+  const now = new Date().toISOString();
+  const match = {
+    id: "00000000-0000-4000-8000-000000000004", ...ids, cvVersionRevision: 1, postingRevision: 2,
+    status: "SUCCEEDED", attempts: 1, failure: null,
+    model: "fake-deterministic-coach-v1", promptVersion: "match-v1", result, createdAt: now, completedAt: now,
+  };
+  assert.equal(matchAnalysisSchema.safeParse(match).success, true);
+  assert.equal(matchAnalysisSchema.safeParse({ ...match, failure: "internal details" }).success, false);
+  assert.equal(matchAnalysisSchema.safeParse({ ...match, createdAt: new Date() }).success, false);
+  assert.equal(matchAnalysisSchema.safeParse({ ...match, result: { ...result, score: 101 } }).success, false);
+});

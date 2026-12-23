@@ -169,8 +169,10 @@ test("onboarding status is private", async () => {
 });
 
 test("the web proxy enforces authentication", async () => {
-  const response = await fetch(origin + "/api/applications");
-  assert.equal(response.status, 401);
+  for (const path of ["applications", "documents", "jobs", "ai-coach/matches"]) {
+    const response = await fetch(origin + "/api/" + path);
+    assert.equal(response.status, 401, path);
+  }
 });
 
 test("internal readiness is not published through web", async () => {

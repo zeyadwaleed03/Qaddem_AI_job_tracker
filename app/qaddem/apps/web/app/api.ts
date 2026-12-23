@@ -49,6 +49,7 @@ export const jobsKey = ["jobs"] as const;
 export const documentsKey = ["documents"] as const;
 export const applicationsKey = ["applications"] as const;
 export const googleStatusKey = ["google-status"] as const;
+export const matchesKey = ["matches"] as const;
 
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   let response: Response;
@@ -80,10 +81,12 @@ export async function clearSession(client: QueryClient) {
   await client.cancelQueries({ queryKey: applicationsKey });
   await client.cancelQueries({ queryKey: documentsKey });
   await client.cancelQueries({ queryKey: jobsKey });
+  await client.cancelQueries({ queryKey: matchesKey });
   client.removeQueries({ queryKey: onboardingKey });
   client.removeQueries({ queryKey: previewKey });
   client.removeQueries({ queryKey: applicationsKey });
   client.removeQueries({ queryKey: documentsKey });
   client.removeQueries({ queryKey: jobsKey });
+  client.removeQueries({ queryKey: matchesKey });
   client.setQueryData(sessionKey, null);
 }

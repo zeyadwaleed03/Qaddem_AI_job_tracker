@@ -91,7 +91,7 @@ export class DocumentsService {
   async text(ownerId: string, id: string): Promise<DocumentText> {
     await this.version(ownerId, id);
     const job = await this.db.job.findFirst({
-      where: { ownerId, documentVersionId: id, status: "SUCCEEDED", documentVersion: { document: { ownerId } } },
+      where: { ownerId, kind: "DOCUMENT_EXTRACTION", documentVersionId: id, status: "SUCCEEDED", documentVersion: { document: { ownerId } } },
       select: { extractionStatus: true, extractedText: true },
     });
     if (job?.extractionStatus === "READY" && job.extractedText) {

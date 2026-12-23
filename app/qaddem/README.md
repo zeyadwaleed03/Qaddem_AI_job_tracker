@@ -31,7 +31,7 @@ Provision the single owner from a terminal in app/qaddem/ after startup. The com
 python3 -c 'import getpass,json; print(json.dumps({"email":getpass.getpass("Owner email: "), "password":getpass.getpass("Password: ")}))' | docker compose -f docker-compose.dev.yaml exec -T core node apps/core/dist/auth/provision.js
 ```
 
-Sign in at http://localhost:3000. This is the default expected origin. If you previously set PUBLIC_ORIGIN to another address, unset it or update it to http://localhost:3000 before starting Compose. The protected dashboard has preview cards for applications, documents, AI, discovery and notifications. These endpoints return planned status only. Sessions expire after eight hours and logout revokes the current session. Login allows five attempts per minute across the single local core process. This limiter resets on restart. For a hosted deployment, configure PUBLIC_ORIGIN to the HTTPS origin and enforce an appropriate shared or edge rate limit before public exposure.
+Sign in at http://localhost:3000. This is the default expected origin. If you previously set PUBLIC_ORIGIN to another address, unset it or update it to http://localhost:3000 before starting Compose. The protected workspace provides real Applications, Documents and AI coach workflows; discovery and notifications remain planned previews. Sessions expire after eight hours and logout revokes the current session. Login allows five attempts per minute across the single local core process. This limiter resets on restart. For a hosted deployment, configure PUBLIC_ORIGIN to the HTTPS origin and enforce an appropriate shared or edge rate limit before public exposure.
 
 The sign-in form displays the API's authentication errors, including the expected application address when an origin is rejected (403), incorrect credentials (401) and rate limits (429). Use the exact address shown in the origin error. Unexpected server and network failures appear with safe messages. Credentials and owner records are excluded from login logs.
 
@@ -242,3 +242,35 @@ TanStack Query cache clears on sign-out. Use the synthetic PDFs in
 and Arabic text, and the scan contains a raster image with no text layer.
 Run the persistence suite and `node checks/applications-browser.mjs` on an
 isolated Compose stack. The latter requires a fresh synthetic owner.
+
+## Local AI coach (Task 1.11)
+
+The `/ai-coach` page compares an exact text-ready CV version with an exact
+posting revision. Select an application, a CV version whose extraction status
+is **Text ready**, and a posting revision, then request a match. Core queues a
+`MATCH_ANALYSIS` durable job in the same PostgreSQL database and processes it
+with a deterministic local fake coach. No model provider, API key or network
+request is used. The saved result shows the relevance score, strengths, gaps
+and missing skills, keywords, supporting CV/posting excerpts, model and prompt
+versions, and the original CV version and posting revision.
+
+`POST /api/ai-coach/matches` accepts `{ applicationId, cvVersionId,
+postingRevisionId? }`; omitting the posting revision selects the latest one.
+Requests are owner-scoped and reject anonymous access, unready or non-text CVs,
+foreign records and invalid payloads. Repeating the same CV version and posting
+revision reuses only an already completed match without creating duplicate
+rows or jobs. `GET /api/ai-coach/matches?applicationId=` lists saved matches,
+`GET /api/ai-coach/matches/:id` reads one, and `POST
+/api/ai-coach/matches/:id/retry` requeues a failed match with a fresh bounded
+attempt cycle. Match status comes from the lease-fenced job; queued and running
+matches refresh in the page. A new posting revision or CV version creates a
+separate saved input while preserving earlier results. The existing `/jobs`
+API remains document-extraction only.
+
+The UI is localized in English and Arabic, with RTL-safe metadata and readable
+excerpts, and clears its private match caches at sign-out. Run the isolated
+database checks with `node --test checks/persistence.mjs`. Against a fresh
+isolated stack with a synthetic owner password supplied through
+`QADDEM_SYNTHETIC_PASSWORD`, `node checks/ai-coach-browser.mjs` verifies the
+completed match, reuse notice, saved history and EN/AR mobile layout. Set
+`QADDEM_SMOKE_ORIGIN` when the isolated web port is not 3000.

@@ -204,5 +204,67 @@
     "textError": "Unable to load extracted text.",
     "retryProcessing": "Retry processing",
     "error": "Unable to complete the document request. Check the PDF and try again."
+  },
+  "aiCoach": {
+    "title": "AI coach",
+    "fakeBadge": "Local fake match",
+    "description": "Compare a specific CV version with a posting revision. This match runs locally with a deterministic fake coach and makes no external request.",
+    "error": "Unable to complete the match request. Check your selections and try again.",
+    "application": "Application",
+    "chooseApplication": "Choose an application",
+    "cvVersion": "CV version",
+    "chooseCv": "Choose a text-ready version",
+    "postingRevisionLabel": "Posting revision",
+    "choosePostingRevision": "Choose a posting revision",
+    "noApplications": "No applications yet. Add an application first.",
+    "openApplications": "Open Applications",
+    "noPostingText": "Add posting text to this application before requesting a match.",
+    "noReadyCv": "No text-ready CV version yet. Upload a text-based PDF and wait for text extraction.",
+    "openDocuments": "Open Documents",
+    "requestMatch": "Request match",
+    "requesting": "Requesting match…",
+    "historyTitle": "Match history",
+    "historyFiltered": "Filtered by the selected application",
+    "loadingMatches": "Loading matches…",
+    "emptyMatches": "No matches yet. Choose an application, CV version and posting revision to request the first match.",
+    "unknownApplication": "Unknown application",
+    "cvRevision": "CV revision {number}",
+    "postingRevision": "Posting revision {number}",
+    "matchHeading": "Match result",
+    "scoreLabel": "Relevance score",
+    "scoreSuffix": "/ 100",
+    "reused": "The saved result for this CV version and posting revision was reused.",
+    "status": {
+      "QUEUED": "Queued",
+      "RUNNING": "Analyzing…",
+      "SUCCEEDED": "Completed",
+      "FAILED": "Failed"
+    },
+    "statusMessage": {
+      "QUEUED": "The match is queued and will start shortly.",
+      "RUNNING": "Analyzing the CV version against the posting revision…"
+    },
+    "failure": {
+      "PROCESSING_FAILED": "Match processing failed after the bounded attempts.",
+      "LEASE_EXPIRED": "The processing lease expired before the match completed."
+    },
+    "attempts": "Attempts: {count}",
+    "retryMatch": "Retry match",
+    "strengths": "Strengths",
+    "gaps": "Gaps and missing skills",
+    "keywords": "Keywords",
+    "evidence": "Evidence from the text",
+    "noStrengths": "No direct textual overlap was found in this CV version.",
+    "noGaps": "No prominent gaps were detected.",
+    "noKeywords": "No keywords were extracted.",
+    "noEvidence": "No supporting excerpts are available.",
+    "evidenceSource": {
+      "CV": "From the CV version",
+      "POSTING": "From the posting revision"
+    },
+    "model": "Model",
+    "prompt": "Prompt version",
+    "completed": "Completed",
+    "scopeNote": "This fake match is fully local: CV and posting text are not sent to an external provider."
   }
 }

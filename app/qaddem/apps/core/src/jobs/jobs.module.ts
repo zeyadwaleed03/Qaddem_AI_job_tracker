@@ -1,6 +1,8 @@
 import { Controller, Get, HttpCode, Module, Param, ParseUUIDPipe, Post, Req } from "@nestjs/common";
 import type { RequestContext } from "../auth/session";
 import { ObjectStorageModule } from "../documents/object-storage.module";
+import { CoachClient, FakeCoachClient } from "../ai-coach/coach-client";
+import { MatchProcessor } from "../ai-coach/match-processor";
 import { DocumentProcessor } from "./document-processor";
 import { JobsService } from "./jobs.service";
 import { JobsWorker } from "./jobs.worker";
@@ -24,7 +26,7 @@ class JobsController {
 @Module({
   imports: [ObjectStorageModule],
   controllers: [JobsController],
-  providers: [JobsService, DocumentProcessor, JobsWorker],
+  providers: [JobsService, DocumentProcessor, MatchProcessor, { provide: CoachClient, useClass: FakeCoachClient }, JobsWorker],
   exports: [JobsService],
 })
 export class JobsModule {}

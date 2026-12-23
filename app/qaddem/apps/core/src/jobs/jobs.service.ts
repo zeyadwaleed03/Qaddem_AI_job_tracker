@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
-import type { DocumentJob } from "@qaddem/contracts";
+import type { DocumentJob, MatchResult } from "@qaddem/contracts";
 import type { PdfTextResult } from "../documents/pdf-text";
 import { Database } from "../database";
 import type { Job, Prisma } from "../generated/prisma/client";
@@ -8,9 +8,7 @@ import type { Job, Prisma } from "../generated/prisma/client";
 const maxAttempts = 3;
 const leaseSeconds = 30;
 
-type JobSummary = Pick<Job, "id" | "documentVersionId" | "status" | "attempts" | "failure" | "extractionStatus">;
-
-function serialize(job: JobSummary): DocumentJob {
+function serialize(job: Pick<Job, "id" | "status" | "attempts" | "failure" | "extractionStatus"> & { documentVersionId: string }): DocumentJob {
   return {
     id: job.id, documentVersionId: job.documentVersionId, status: job.status,
     attempts: job.attempts, extractionStatus: job.extractionStatus,
@@ -24,21 +22,29 @@ export class JobsService {
 
   enqueue(tx: Prisma.TransactionClient, ownerId: string, documentVersionId: string) {
     return tx.job.createMany({
-      data: { ownerId, documentVersionId },
+      data: { ownerId, kind: "DOCUMENT_EXTRACTION", documentVersionId },
       skipDuplicates: true,
     });
   }
 
   async list(ownerId: string): Promise<DocumentJob[]> {
     const jobs = await this.db.job.findMany({
-      where: { ownerId, documentVersion: { document: { ownerId } } },
+      where: {
+        ownerId, kind: "DOCUMENT_EXTRACTION", documentVersionId: { not: null },
+        documentVersion: { document: { ownerId } },
+      },
       select: { id: true, documentVersionId: true, status: true, attempts: true, failure: true, extractionStatus: true },
     });
-    return jobs.map(serialize);
+    return jobs.flatMap(job => job.documentVersionId
+      ? [serialize({ ...job, documentVersionId: job.documentVersionId })]
+      : []);
   }
 
   async retry(ownerId: string, id: string) {
-    const where = { id, ownerId, documentVersion: { status: "STORED" as const, document: { ownerId } } };
+    const where = {
+      id, ownerId, kind: "DOCUMENT_EXTRACTION" as const,
+      documentVersion: { status: "STORED" as const, document: { ownerId } },
+    };
     const updated = await this.db.job.updateMany({
       where: { ...where, status: "FAILED" },
       data: { status: "QUEUED", attempts: 0, availableAt: new Date(), failure: null, checksum: null, extractionStatus: null, extractedText: null },
@@ -78,8 +84,25 @@ export class JobsService {
 
   async succeed(job: Job, result: PdfTextResult & { checksum: string }) {
     return this.db.job.updateMany({
-      where: this.activeClaim(job),
+      where: { ...this.activeClaim(job), kind: "DOCUMENT_EXTRACTION" },
       data: { status: "SUCCEEDED", checksum: result.checksum, extractionStatus: result.status, extractedText: result.text, leaseToken: null, leaseExpiresAt: null, failure: null },
+    });
+  }
+
+  async succeedMatch(job: Job, result: MatchResult) {
+    if (job.kind !== "MATCH_ANALYSIS" || !job.matchAnalysisId) return { count: 0 };
+    return this.db.$transaction(async tx => {
+      const updated = await tx.job.updateMany({
+        where: { ...this.activeClaim(job), kind: "MATCH_ANALYSIS" },
+        data: { status: "SUCCEEDED", leaseToken: null, leaseExpiresAt: null, failure: null },
+      });
+      if (!updated.count) return { count: 0 };
+      const stored = await tx.matchAnalysis.updateMany({
+        where: { id: job.matchAnalysisId!, ownerId: job.ownerId },
+        data: { result: result as Prisma.InputJsonValue, completedAt: new Date() },
+      });
+      if (!stored.count) throw new Error("Match analysis not found.");
+      return { count: stored.count };
     });
   }
 
