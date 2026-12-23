@@ -15,12 +15,18 @@ export class LocalObjectStorage {
       await rename(temporary, join(this.directory, id));
     } finally {
       await unlink(temporary).catch(error => {
-        if (error.code !== "ENOENT") throw error;
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       });
     }
   }
 
   get(id: string) {
     return readFile(join(this.directory, id));
+  }
+
+  async delete(id: string) {
+    await unlink(join(this.directory, id)).catch(error => {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    });
   }
 }

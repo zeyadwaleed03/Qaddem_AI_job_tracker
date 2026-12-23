@@ -1,22 +1,63 @@
 "use client";
 
-import { Download, FileText, FileUp, RotateCcw, Eye } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { Download, Eye, FileText, FileUp, RotateCcw, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { maxPdfBytes } from "@qaddem/contracts";
-import { ApiError, clearSession, documentsKey, jobsKey } from "../../api";
+import { ApiError, applicationsKey, clearSession, documentsKey, jobsKey } from "../../api";
 import { documentsApi } from "./document-api";
 import { EmptyState } from "@/components/empty-state";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 
 function fileField(form: HTMLFormElement) {
   const value = new FormData(form).get("file");
   if (value instanceof File && value.size > 0) return value;
   return null;
+}
+
+function PdfFilePicker({ name, label, disabled }: { name: string; label: string; disabled?: boolean }) {
+  const t = useTranslations("documents");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
+
+  useEffect(() => {
+    const input = inputRef.current;
+    const form = input?.form;
+    if (!form) return;
+    const handleReset = () => setFileName(null);
+    form.addEventListener("reset", handleReset);
+    return () => form.removeEventListener("reset", handleReset);
+  }, []);
+
+  return <Label className="grid gap-1">
+    <span>{label}</span>
+    <div className="relative">
+      <input
+        ref={inputRef}
+        name={name}
+        type="file"
+        accept=".pdf,application/pdf"
+        required
+        disabled={disabled}
+        onChange={(event) => setFileName(event.currentTarget.files?.[0]?.name ?? null)}
+        className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+      />
+      <div className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-control border border-input bg-surface py-1.5 pe-1.5 ps-3 text-base transition-[color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring md:text-base" aria-hidden="true">
+        <span className={"min-w-0 flex-1 truncate " + (fileName ? "text-ink" : "text-muted")}>{fileName ?? t("noFile")}</span>
+        <Button type="button" variant="outline" size="sm" tabIndex={-1} disabled={disabled} className="shrink-0 pointer-events-none">
+          <FileUp aria-hidden="true" />{t("chooseFile")}
+        </Button>
+      </div>
+    </div>
+  </Label>;
 }
 
 export default function Page() {
@@ -37,7 +78,18 @@ export default function Page() {
     client.invalidateQueries({ queryKey: documentsKey }), client.invalidateQueries({ queryKey: jobsKey }),
   ]) });
   const download = useMutation({ mutationFn: documentsApi.download, onSuccess: link => window.location.assign(link.url) });
-  const failure = documents.error ?? jobs.error ?? upload.error ?? download.error ?? retryJob.error ?? text.error;
+  const remove = useMutation({
+    mutationFn: documentsApi.deleteVersion,
+    onSuccess: async (_, id) => {
+      setPreview(current => current === id ? null : current);
+      await Promise.all([
+        client.invalidateQueries({ queryKey: documentsKey }),
+        client.invalidateQueries({ queryKey: jobsKey }),
+        client.invalidateQueries({ queryKey: applicationsKey }),
+      ]);
+    },
+  });
+  const failure = documents.error ?? jobs.error ?? upload.error ?? download.error ?? retryJob.error ?? remove.error ?? text.error;
   useEffect(() => {
     if (failure instanceof ApiError && failure.status === 401) void clearSession(client);
   }, [client, failure]);
@@ -58,16 +110,20 @@ export default function Page() {
     upload.mutate(kind === "version" ? { kind, documentId: id, file } : { kind, versionId: id, file }, { onSuccess: () => form.reset() });
   }
 
+  const hasDocuments = (documents.data?.length ?? 0) > 0;
+
   return <section className="grid gap-5">
     <h2>{t("title")}</h2>
-    <p className="text-muted">{t("sizeLimit", { size: maxPdfBytes / 1024 / 1024 })}</p>
-    <form onSubmit={create} className="grid gap-3 rounded-control border border-border bg-surface p-4">
-      <Label className="grid gap-1">{t("name")}<Input name="title" required maxLength={200} /></Label>
-      <Label className="grid gap-1">{t("file")}<Input name="file" type="file" accept=".pdf,application/pdf" required /></Label>
-      <Button disabled={upload.isPending}><FileUp aria-hidden="true" />{t("upload")}</Button>
-    </form>
     {failure && <Alert variant="destructive"><AlertDescription>{locale === "en" && failure instanceof ApiError ? failure.message : t("error")}</AlertDescription></Alert>}
-    {documents.isPending ? <p role="status">{t("loading")}</p> : documents.data?.length ? documents.data.map(document => (
+    {!hasDocuments && !documents.isPending && <div className="grid gap-3">
+      <p className="m-0 text-sm font-semibold text-primary">{t("sizeLimit", { size: maxPdfBytes / 1024 / 1024 })}</p>
+      <form onSubmit={create} className="grid gap-3 rounded-control border border-border bg-surface p-4">
+        <Label className="grid gap-1">{t("name")}<Input name="title" required maxLength={200} /></Label>
+        <PdfFilePicker name="file" label={t("file")} disabled={upload.isPending} />
+        <Button disabled={upload.isPending}><FileUp aria-hidden="true" />{t("upload")}</Button>
+      </form>
+    </div>}
+    {documents.isPending ? <p role="status">{t("loading")}</p> : hasDocuments ? documents.data!.map(document => (
       <article key={document.id} className="grid gap-3 rounded-control border border-border bg-surface p-4">
         <h3 className="flex items-center gap-2 font-semibold"><FileText aria-hidden="true" className="size-4 text-primary" /><bdi>{document.title}</bdi></h3>
         <ul className="grid gap-2">{document.versions.map(item => {
@@ -75,7 +131,16 @@ export default function Page() {
           return <li key={item.id} className="grid gap-2 border-b border-border pb-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>{t("version", { number: item.revision })} · <bdi>{item.filename}</bdi> · {t(item.status === "STORED" ? "stored" : "pending")}</span>
-            {item.status === "STORED" && <Button variant="outline" disabled={download.isPending} onClick={() => download.mutate(item.id)}><Download aria-hidden="true" />{t("download")}</Button>}
+            <div className="flex flex-wrap items-center gap-2">
+              {item.status === "STORED" && <Button variant="outline" disabled={download.isPending} onClick={() => download.mutate(item.id)}><Download aria-hidden="true" />{t("download")}</Button>}
+              <AlertDialog>
+                <AlertDialogTrigger asChild><Button variant="destructive" disabled={remove.isPending}><Trash2 aria-hidden="true" />{t("deleteVersion")}</Button></AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader><AlertDialogTitle>{t("deleteVersion")}</AlertDialogTitle><AlertDialogDescription>{t("deleteConfirm")}</AlertDialogDescription></AlertDialogHeader>
+                  <AlertDialogFooter><AlertDialogCancel>{t("cancel")}</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => remove.mutate(item.id)}>{t("deleteVersion")}</AlertDialogAction></AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </div>
           </div>
           {item.status === "STORED" && job && <div className="flex flex-wrap items-center gap-2">
             <span role="status">{job.status === "SUCCEEDED" && job.extractionStatus ? t(`extraction.${job.extractionStatus}`) : t(`processing.${job.status}`)}{job.status === "FAILED" && ` · ${t("attempts", { count: job.attempts })}`}</span>
@@ -88,13 +153,14 @@ export default function Page() {
             </div>}
           </section>}
           {item.status === "PENDING" && <form onSubmit={event => version(event, item.id, "retry")} className="grid gap-2">
-            <Label className="grid gap-1">{t("retryFile")}<Input name="file" type="file" accept=".pdf,application/pdf" required /></Label>
+            <PdfFilePicker name="file" label={t("retryFile")} disabled={upload.isPending} />
             <Button disabled={upload.isPending} variant="outline"><RotateCcw aria-hidden="true" />{t("retry")}</Button>
           </form>}
         </li>;
         })}</ul>
         <form onSubmit={event => version(event, document.id, "version")} className="grid gap-2">
-          <Label className="grid gap-1">{t("newVersion")}<Input name="file" type="file" accept=".pdf,application/pdf" required /></Label>
+          <p className="m-0 text-sm font-semibold text-primary dark:text-muted">{t("sizeLimit", { size: maxPdfBytes / 1024 / 1024 })}</p>
+          <PdfFilePicker name="file" label={t("newVersion")} disabled={upload.isPending} />
           <Button disabled={upload.isPending} variant="outline"><FileUp aria-hidden="true" />{t("uploadVersion")}</Button>
         </form>
       </article>

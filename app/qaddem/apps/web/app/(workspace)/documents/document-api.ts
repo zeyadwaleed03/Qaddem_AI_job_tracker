@@ -40,4 +40,7 @@ export const documentsApi = {
   async download(id: string) {
     return signedDocumentUrlSchema.parse(await request(`documents/versions/${id}/download-link`, post()));
   },
+  async deleteVersion(id: string) {
+    await request<void>(`documents/versions/${id}`, { method: "DELETE" });
+  },
 };

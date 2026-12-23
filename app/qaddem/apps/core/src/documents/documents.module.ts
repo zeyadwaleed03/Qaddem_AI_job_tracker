@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Module, Param, ParseUUIDPipe, Post, Put, Query, Req, StreamableFile } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Header, HttpCode, Module, Param, ParseUUIDPipe, Post, Put, Query, Req, StreamableFile } from "@nestjs/common";
 import type { IncomingMessage } from "node:http";
 import { IsString, Matches } from "class-validator";
 import type { RequestContext } from "../auth/session";
@@ -50,6 +50,12 @@ class DocumentsController {
   @Post("versions/:id/download-link")
   downloadLink(@Req() request: RequestContext, @Param("id", ParseUUIDPipe) id: string) {
     return this.documents.downloadLink(request.owner!.id, id);
+  }
+
+  @Delete("versions/:id")
+  @HttpCode(204)
+  removeVersion(@Req() request: RequestContext, @Param("id", ParseUUIDPipe) id: string) {
+    return this.documents.deleteVersion(request.owner!.id, id);
   }
 
   @Put("versions/:id/upload")
