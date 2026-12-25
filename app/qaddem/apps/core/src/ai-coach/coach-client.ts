@@ -63,12 +63,21 @@ function tokenCounts(text: string) {
 
 function sentences(text: string) {
   const result: string[] = [];
-  for (const part of text.split(/[\n\r.!?؟。]+/)) {
-    const sentence = part.replace(/\s+/g, " ").trim();
-    if (sentence.length < 12) continue;
+  const add = (value: string) => {
+    const sentence = value.replace(/\s+/g, " ").trim();
+    if (!sentence) return;
     const quote = sentence.length > 360 ? sentence.slice(0, 360).trimEnd() : sentence;
     if (!result.includes(quote)) result.push(quote);
+  };
+  for (const part of text.split(/[\n\r.!?؟。]+/)) {
     if (result.length >= 40) break;
+    if (part.replace(/\s+/g, " ").trim().length >= 12) add(part);
+  }
+  if (!result.length) {
+    for (const part of text.split(/[\n\r.!?؟。]+/)) {
+      if (result.length >= 40) break;
+      add(part);
+    }
   }
   return result;
 }
@@ -86,10 +95,9 @@ export class FakeCoachClient extends CoachClient {
     const matched = ranked.filter(([term]) => cvCounts.has(term)).map(([term]) => term);
     const missing = ranked.filter(([term]) => !cvCounts.has(term)).map(([term]) => term);
     const score = ranked.length ? Math.round(100 * matched.length / ranked.length) : 0;
-    const strengths = matched.slice(0, 6).map(term =>
-      `Matches "${term}" in both this CV version and the posting.`);
-    const missingSkills = missing.slice(0, 6).map(term =>
-      `No mention of "${term}" in this CV version.`);
+    // Keep result values language-neutral so the EN/AR UI controls the wording.
+    const strengths = matched.slice(0, 6);
+    const missingSkills = missing.slice(0, 6);
 
     const cvSentences = sentences(input.cvText);
     const postingSentences = sentences(input.postingText);

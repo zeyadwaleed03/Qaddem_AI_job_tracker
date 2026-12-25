@@ -106,6 +106,12 @@ async function verify() {
     console.log("Scanned and malformed PDFs produce distinct terminal extraction statuses.");
     console.log("Atomic claims, bounded retries, lease recovery, replay fencing, ownership and failed-job retry verified.");
 
+    const shortResult = await new FakeCoachClient().analyze({
+      cvText: "SQL\nRust", postingText: "SQL\nRust",
+    });
+    assert.ok(shortResult.strengths.includes("sql"));
+    assert.deepEqual(new Set(shortResult.evidence.map(item => item.source)), new Set(["CV", "POSTING"]));
+
     const application = await db.application.create({
       data: {
         ownerId: owner.id, company: "Synthetic AI", role: "Platform Engineer",
