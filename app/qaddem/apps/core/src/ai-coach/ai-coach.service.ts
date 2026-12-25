@@ -55,10 +55,11 @@ export class AiCoachService {
       if (!owned.length) throw new NotFoundException("Application not found.");
 
       const cvVersion = await tx.documentVersion.findFirst({
-        where: { id: input.cvVersionId, status: "STORED", document: { ownerId } },
-        select: { id: true },
+        where: { id: input.cvVersionId, document: { ownerId } },
+        select: { id: true, status: true },
       });
       if (!cvVersion) throw new NotFoundException("Document version not found.");
+      if (cvVersion.status !== "STORED") throw new ConflictException("CV version is not stored yet.");
 
       const extraction = await tx.job.findFirst({
         where: {

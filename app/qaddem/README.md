@@ -1,6 +1,6 @@
 # Qaddem local workspace
 
-The local workspace includes a Next.js landing page, NestJS core, PostgreSQL 17 and Prisma 7. This local Compose project is separate from the Express VM. Use synthetic data only until authentication, deletion and recovery are implemented.
+The local workspace includes a Next.js landing page, NestJS core, PostgreSQL 17 and Prisma 7. This local Compose project is separate from the Express VM. Use synthetic data only in this workspace; backup, deletion and restore checks are still scheduled road-map tasks.
 
 ## Start and verify
 
@@ -21,7 +21,7 @@ node --test checks/persistence.mjs
 docker compose -f docker-compose.dev.yaml down
 ```
 
-The build installs from the locked workspace, generates Prisma Client, type-checks and compiles both apps. It uses a shared local development image definition with separate non-root processes. Rerun the start command after source edits. Startup needs no credentials, cloud services or VM configuration. The preview dashboard requires a provisioned owner.
+The build installs from the locked workspace, generates Prisma Client, type-checks and compiles both apps. It uses a shared local development image definition with separate non-root processes. Rerun the start command after source edits. Startup needs no credentials, cloud services or VM configuration. The private workspace requires a provisioned owner.
 
 ## Password sign-in
 
@@ -72,7 +72,7 @@ The [persistence test](checks/persistence.mjs) starts a separate temporary Compo
 
 ## Client server state
 
-TanStack Query handles session and preview reads, login/logout mutations, loading and error states, and cache cleanup. Native fetch provides same-origin HTTP transport. Run the client-state tests from the workspace with `corepack pnpm --filter @qaddem/web test`. Docker builds run these tests before compiling.
+TanStack Query handles session and workspace reads, login/logout mutations, loading and error states, and cache cleanup. Native fetch provides same-origin HTTP transport. Run the client-state tests from the workspace with `corepack pnpm --filter @qaddem/web test`. Docker builds run these tests before compiling.
 
 ## Frontend design foundation (FE-01)
 
@@ -273,4 +273,5 @@ database checks with `node --test checks/persistence.mjs`. Against a fresh
 isolated stack with a synthetic owner password supplied through
 `QADDEM_SYNTHETIC_PASSWORD`, `node checks/ai-coach-browser.mjs` verifies the
 completed match, reuse notice, saved history and EN/AR mobile layout. Set
-`QADDEM_SMOKE_ORIGIN` when the isolated web port is not 3000.
+`QADDEM_SMOKE_ORIGIN` and the stack's `PUBLIC_ORIGIN` to the same loopback
+origin when the isolated web port is not 3000.

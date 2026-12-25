@@ -279,10 +279,16 @@ async function verify() {
       postingRevisionId: foreignAiApp.postingRevisions[0].id,
     })).status, 404);
 
+    const pendingCv = await (await documentRequest("", "POST", {
+      title: "Pending match CV", filename: "pending-match.pdf", size: pdf.length,
+    })).json();
     const unreadyDoc = await db.document.create({ data: {
       ownerId: owner.id, title: "Unready CV",
       versions: { create: { revision: 1, filename: "unready.pdf", size: pdf.length, status: "STORED" } },
     }, include: { versions: true } });
+    assert.equal((await matchRequest("", "POST", {
+      applicationId: appForCv.id, cvVersionId: pendingCv.version.id,
+    })).status, 409);
     assert.equal((await matchRequest("", "POST", {
       applicationId: appForCv.id, cvVersionId: unreadyDoc.versions[0].id,
     })).status, 409);
@@ -369,6 +375,7 @@ async function verify() {
     assert.ok(rawJobs.every(job => typeof job.documentVersionId === "string"));
     console.log("AI coach fake match queue, reuse, revision and CV history, retry states, validation and ownership verified.");
 
+    await db.document.delete({ where: { id: pendingCv.documentId } });
     await db.document.delete({ where: { id: unreadyDoc.id } });
     await db.application.delete({ where: { id: foreignAiApp.id } });
     await db.document.delete({ where: { id: foreignAiDoc.id } });
