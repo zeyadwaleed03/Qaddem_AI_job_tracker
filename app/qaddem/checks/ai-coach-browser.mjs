@@ -118,7 +118,7 @@ try {
   await fill('textarea[name=postingText]',
     "We need a Software Engineer with PostgreSQL, Docker and Kubernetes skills. مهندس برمجيات مطلوب.");
   await click("Create application");
-  await waitFor('document.body.innerText.includes("Application details") && document.body.innerText.includes("Platform Engineer")');
+  await waitFor('!document.querySelector("[data-slot=dialog-content]") && document.body.innerText.includes("Application created.") && document.body.innerText.includes("Platform Engineer")');
 
   await send("Page.navigate", { url: origin + "ai-coach" });
   await waitFor('Boolean([...document.querySelectorAll("h2")].find(node => node.textContent.includes("AI coach")))');

@@ -60,11 +60,19 @@ try {
   };
   const click = async label => {
     const found = await evaluate(`(() => {
-      const item = [...document.querySelectorAll("button, a")].find(node => node.textContent.trim() === ${JSON.stringify(label)});
+      const item = [...document.querySelectorAll("button, a")].find(node => node.getBoundingClientRect().width && node.textContent.trim() === ${JSON.stringify(label)});
       if (!item) return false;
       item.click(); return true;
     })()`);
     assert.ok(found, label);
+  };
+  const clickSelector = async selector => {
+    const found = await evaluate(`(() => {
+      const item = document.querySelector(${JSON.stringify(selector)});
+      if (!item) return false;
+      item.focus(); item.click(); return true;
+    })()`);
+    assert.ok(found, selector);
   };
   const fill = (selector, value) => evaluate(`(() => {
     const element = document.querySelector(${JSON.stringify(selector)});
@@ -118,7 +126,10 @@ try {
   await click("Preview extracted text");
   await waitFor('document.body.innerText.includes("Platform Engineer - Kubernetes") && document.body.innerText.includes("مهندس نظم")');
   await click("Hide text");
-  await evaluate('[...document.querySelectorAll("article li")].find(node => node.innerText.includes("Version 1")).querySelector("button[aria-expanded]").click()');
+  await evaluate(`(() => {
+    const version = [...document.querySelectorAll("article li")].find(node => node.innerText.includes("Version 1"));
+    [...version.querySelectorAll("button")].find(button => button.textContent.trim() === "Preview extracted text").click();
+  })()`);
   await waitFor('document.body.innerText.includes("Software Engineer - PostgreSQL") && document.body.innerText.includes("مهندس برمجيات")');
   assert.ok(await evaluate('[...document.querySelectorAll("section p[dir=auto]")].some(node => node.textContent.includes("مهندس برمجيات") && getComputedStyle(node).direction === "rtl")'));
   await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 720, deviceScaleFactor: 1, mobile: false });
@@ -146,11 +157,19 @@ try {
   await click("Applications");
   await waitFor('location.pathname === "/applications" && document.body.innerText.includes("New application")');
   await click("New application");
+  await click("Create application");
+  await waitFor('document.body.innerText.includes("Company is required.") && document.body.innerText.includes("Role is required.") && document.querySelector("input[name=company]")?.getAttribute("aria-invalid") === "true" && document.querySelector("input[name=company]")?.getAttribute("aria-describedby") === "application-company-error" && document.querySelector("input[name=role]")?.getAttribute("aria-invalid") === "true"');
   await fill('input[name=company]', "Synthetic Studio");
   await fill('input[name=role]', "Frontend Engineer");
+  await fill('input[name=url]', "not-a-url");
+  await click("Create application");
+  await waitFor('document.body.innerText.includes("Enter a valid http or https URL without a username or password.") && !document.querySelector("article")');
+  await fill('input[name=url]', "");
   await fill('textarea[name=postingText]', "Synthetic posting");
   await click("Create application");
-  await waitFor('document.body.innerText.includes("Application details") && document.body.innerText.includes("Frontend Engineer")');
+  await waitFor('!document.querySelector("[data-slot=dialog-content]") && document.body.innerText.includes("Application created.") && Boolean(document.querySelector("article"))');
+  await clickSelector('button[aria-label="Open Frontend Engineer at Synthetic Studio"]');
+  await waitFor('Boolean(document.querySelector("[data-slot=dialog-content]")) && document.body.innerText.includes("Frontend Engineer") && !document.querySelector("[data-slot=dialog-content] button[aria-label^=\'Delete\']")');
   await waitFor('Boolean([...document.querySelectorAll("select option")].find(option => option.textContent.includes("Synthetic CV")) )');
   await evaluate(`(() => {
     const select = [...document.querySelectorAll("select")].find(node => [...node.options].some(option => option.textContent.includes("Synthetic CV")));
@@ -159,7 +178,21 @@ try {
     select.dispatchEvent(new Event("change", { bubbles: true }));
   })()`);
   await waitFor('Boolean([...document.querySelectorAll("select")].find(node => node.selectedOptions[0]?.textContent.includes("Synthetic CV")))');
+  await fill('textarea[name=postingText]', "");
+  await waitFor('document.body.innerText.includes("Posting text cannot be cleared once a revision has been saved.") && [...document.querySelectorAll("button")].find(node => node.textContent.trim() === "Save changes")?.disabled === true');
+  await fill('input[name=company]', "Synthetic Studio Updated");
+  await waitFor('[...document.querySelectorAll("button")].find(node => node.textContent.trim() === "Save changes")?.disabled === true');
+  await fill('textarea[name=postingText]', "Synthetic posting updated");
+  await waitFor('!document.body.innerText.includes("Posting text cannot be cleared once a revision has been saved.") && [...document.querySelectorAll("button")].find(node => node.textContent.trim() === "Save changes")?.disabled === false');
+  await send("Network.enable");
+  await send("Network.setBlockedURLs", { urls: ["*api/applications/*"] });
+  await click("Save changes");
+  await waitFor('document.querySelectorAll("[data-slot=alert-description], [data-slot=toast-viewport] p").length === 2 && [...document.querySelectorAll("[data-slot=alert-description], [data-slot=toast-viewport] p")].every(node => node.textContent.includes("Unable to reach Qaddem"))');
+  await send("Network.setBlockedURLs", { urls: [] });
+  await click("Save changes");
+  await waitFor('!document.querySelector("[data-slot=dialog-content] [data-slot=alert]") && document.body.innerText.includes("Changes saved.") && document.body.innerText.includes("Revision 2")');
   await click("Close");
+  await waitFor('!document.querySelector("[data-slot=dialog-content]")');
   await click("Board");
   await waitFor('Boolean(document.querySelector("article select"))');
   await evaluate(`(() => {
@@ -167,40 +200,40 @@ try {
     stage.value = "APPLIED";
     stage.dispatchEvent(new Event("change", { bubbles: true }));
   })()`);
-  await waitFor('document.querySelector("article select")?.value === "APPLIED" && document.querySelector("article")?.closest("section")?.querySelector("h3")?.textContent.includes("Applied")');
-  await click("Frontend Engineer");
-  await waitFor('document.body.innerText.includes("Stage history")');
-  await fill('textarea[required]', "Synthetic follow-up");
+  await waitFor('Boolean(document.querySelector("[data-slot=alert-dialog-content]")) && document.body.innerText.includes("Change stage?")');
+  await click("Move stage");
+  await waitFor('!document.querySelector("[data-slot=alert-dialog-content]") && document.querySelector("article select")?.value === "APPLIED" && document.querySelector("article")?.closest("section")?.querySelector("h3")?.textContent.includes("Applied")');
+  await clickSelector('button[aria-label="Open Frontend Engineer at Synthetic Studio Updated"]');
+  await waitFor('Boolean(document.querySelector("[data-slot=dialog-content]")) && document.body.innerText.includes("Stage history")');
+  await fill('textarea:not([name])', "Synthetic follow-up");
   await click("Add note");
-  await waitFor('document.body.innerText.includes("Synthetic follow-up")');
+  await waitFor('document.body.innerText.includes("Synthetic follow-up") && document.body.innerText.includes("Note added.")');
   await send("Page.reload");
   await waitFor('document.body.innerText.includes("Frontend Engineer")');
-  await click("Frontend Engineer");
-  await waitFor('document.body.innerText.includes("Synthetic follow-up")');
+  await clickSelector('button[aria-label="Open Frontend Engineer at Synthetic Studio Updated"]');
+  await waitFor('Boolean(document.querySelector("[data-slot=dialog-content]")) && document.body.innerText.includes("Synthetic follow-up")');
   assert.ok(await evaluate('document.body.innerText.includes("Wishlist → Applied")'));
   await waitFor('Boolean([...document.querySelectorAll("select")].find(node => node.selectedOptions[0]?.textContent.includes("Synthetic CV") && node.selectedOptions[0]?.textContent.includes("Revision 1")))');
-  await click("Close");
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await waitFor('!document.querySelector("[data-slot=dialog-content]") && document.activeElement?.getAttribute("aria-label") === "Open Frontend Engineer at Synthetic Studio Updated"');
   await fill('input:not([name])', "missing synthetic result");
   await waitFor('document.body.innerText.includes("No matching applications")');
   await fill('input:not([name])', "Frontend");
   await waitFor('document.body.innerText.includes("Frontend Engineer")');
-  await click("Frontend Engineer");
-  await waitFor('document.body.innerText.includes("Stage history")');
-  await click("Delete application");
-  await waitFor('Boolean(document.querySelector("[data-slot=alert-dialog-action]"))');
+  await clickSelector('button[aria-label="Delete Frontend Engineer at Synthetic Studio Updated"]');
+  await waitFor('Boolean(document.querySelector("[data-slot=alert-dialog-action]")) && document.body.innerText.includes("posting revisions")');
   await evaluate('document.querySelector("[data-slot=alert-dialog-action]").click()');
-  await waitFor('document.body.innerText.includes("No matching applications")');
+  await waitFor('!document.querySelector("[data-slot=alert-dialog-content]") && document.body.innerText.includes("No matching applications") && document.body.innerText.includes("Application deleted.")');
   await click("Documents");
-  await waitFor('location.pathname === "/documents" && document.body.innerText.includes("Upload CV")');
-  await fill('input[name=title]', "Synthetic scan");
-  await setFile('input[name=file]', fileURLToPath(new URL("./fixtures/synthetic-scan.pdf", import.meta.url)));
-  await click("Upload CV");
+  await waitFor('location.pathname === "/documents" && document.body.innerText.includes("Synthetic CV") && Boolean(document.querySelector("article input[name=file]"))');
+  await setFile('article input[name=file]', fileURLToPath(new URL("./fixtures/synthetic-scan.pdf", import.meta.url)));
+  await click("Upload new version");
   await waitFor('document.body.innerText.includes("No readable text. Upload a text-based PDF.")');
   const invalidPath = join(profile, "malformed.pdf");
   await writeFile(invalidPath, "%PDF-1.4\n%%EOF\n");
-  await fill('input[name=title]', "Malformed fixture");
-  await setFile('input[name=file]', invalidPath);
-  await click("Upload CV");
+  await setFile('article input[name=file]', invalidPath);
+  await click("Upload new version");
   await waitFor('document.body.innerText.includes("PDF unreadable or password-protected. Upload a new version.")');
   console.log("Browser PDF upload, bilingual text previews, versioning, scanned/malformed guidance, CV attachment, application creation, board transition, notes, reload, search and deletion passed.");
 } finally {
