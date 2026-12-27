@@ -157,6 +157,7 @@ try {
   await click("Applications");
   await waitFor('location.pathname === "/applications" && document.body.innerText.includes("New application")');
   await click("New application");
+  await waitFor('Boolean(document.querySelector("input[name=company]")) && !document.body.innerText.includes("Fields marked with * are required.")');
   await click("Create application");
   await waitFor('document.body.innerText.includes("Company is required.") && document.body.innerText.includes("Role is required.") && document.querySelector("input[name=company]")?.getAttribute("aria-invalid") === "true" && document.querySelector("input[name=company]")?.getAttribute("aria-describedby") === "application-company-error" && document.querySelector("input[name=role]")?.getAttribute("aria-invalid") === "true"');
   await fill('input[name=company]', "Synthetic Studio");
@@ -168,8 +169,38 @@ try {
   await fill('textarea[name=postingText]', "Synthetic posting");
   await click("Create application");
   await waitFor('!document.querySelector("[data-slot=dialog-content]") && document.body.innerText.includes("Application created.") && Boolean(document.querySelector("article"))');
+  await waitFor(`(() => {
+    const article = document.querySelector("article");
+    const role = article?.querySelector("h3 bdi");
+    const company = article?.querySelector("p bdi");
+    const stage = article?.querySelector("select");
+    const deleteButton = [...(article?.querySelectorAll("button") ?? [])].find(button => button.textContent.trim() === "Delete application");
+    return Boolean(article && role && company && stage && deleteButton)
+      && getComputedStyle(role).textTransform === "capitalize"
+      && getComputedStyle(company).textTransform === "capitalize"
+      && getComputedStyle(article.querySelector("h3")).fontSize === "16px"
+      && getComputedStyle(article.querySelector("h3")).fontWeight === "600"
+      && getComputedStyle(article.querySelector("p")).fontSize === "14px"
+      && stage.closest("[data-slot=native-select-wrapper]")?.nextElementSibling === deleteButton
+      && deleteButton.dataset.variant === "destructive";
+  })()`);
   await clickSelector('button[aria-label="Open Frontend Engineer at Synthetic Studio"]');
-  await waitFor('Boolean(document.querySelector("[data-slot=dialog-content]")) && document.body.innerText.includes("Frontend Engineer") && !document.querySelector("[data-slot=dialog-content] button[aria-label^=\'Delete\']")');
+  await waitFor(`(() => {
+    const dialog = document.querySelector("[data-slot=dialog-content]");
+    const scroll = dialog?.querySelector("[data-slot=dialog-scroll]");
+    const company = dialog?.querySelector("input[name=company]");
+    const role = dialog?.querySelector("input[name=role]");
+    return Boolean(dialog && scroll && company && role)
+      && document.querySelector("[data-slot=dialog-title]")?.textContent.trim() === "Application details"
+      && document.querySelector("[data-slot=dialog-header]")?.innerText.trim() === "Application details"
+      && getComputedStyle(dialog).overflowY === "hidden"
+      && getComputedStyle(scroll).overflowY === "auto"
+      && company.value === "Synthetic Studio"
+      && role.value === "Frontend Engineer"
+      && getComputedStyle(company).textTransform === "capitalize"
+      && getComputedStyle(role).textTransform === "capitalize"
+      && !dialog.querySelector("button[aria-label^='Delete']");
+  })()`);
   await waitFor('Boolean([...document.querySelectorAll("select option")].find(option => option.textContent.includes("Synthetic CV")) )');
   await evaluate(`(() => {
     const select = [...document.querySelectorAll("select")].find(node => [...node.options].some(option => option.textContent.includes("Synthetic CV")));
@@ -238,7 +269,7 @@ try {
   console.log("Browser PDF upload, bilingual text previews, versioning, scanned/malformed guidance, CV attachment, application creation, board transition, notes, reload, search and deletion passed.");
 } finally {
   socket?.close();
-  chrome.kill("SIGTERM");
+  chrome.kill("SIGKILL");
   await chromeExited;
   await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
 }

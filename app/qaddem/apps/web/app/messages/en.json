@@ -136,7 +136,6 @@
     "source": "Source",
     "location": "Location",
     "postingText": "Posting text",
-    "requiredHint": "Fields marked with * are required.",
     "postingClearBlocked": "Posting text cannot be cleared once a revision has been saved. Enter or restore posting text before saving.",
     "search": "Search applications",
     "filter": "Stage",

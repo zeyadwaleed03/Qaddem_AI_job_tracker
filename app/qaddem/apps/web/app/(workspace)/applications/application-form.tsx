@@ -96,7 +96,6 @@ export function ApplicationForm({ initial, busy, onSubmit, onEdit, onReset }: Ap
   }
 
   return <form ref={formRef} noValidate onSubmit={submit} className="grid gap-3">
-    <p className="m-0 text-xs text-muted">{t("requiredHint")}</p>
     <div className="grid gap-3 sm:grid-cols-2">
       {textFields.map(field => {
         const error = errors[field];
@@ -110,6 +109,7 @@ export function ApplicationForm({ initial, busy, onSubmit, onEdit, onReset }: Ap
             id={id}
             name={field}
             type={field === "url" ? "url" : "text"}
+            className={field === "company" || field === "role" ? "capitalize" : undefined}
             value={values[field]}
             disabled={busy}
             aria-required={requiredFields.has(field) || undefined}

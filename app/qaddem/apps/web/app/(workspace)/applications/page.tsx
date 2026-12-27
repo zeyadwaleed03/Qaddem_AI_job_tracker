@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -174,10 +174,6 @@ export default function Page() {
     [application.company, application.role, application.location, application.source].some(value =>
       value?.toLocaleLowerCase(locale).includes(search.trim().toLocaleLowerCase(locale))));
   const date = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
-  const selectedSummary = selected ? list.data?.find(application => application.id === selected) : undefined;
-  const selectedRole = detail.data?.role ?? selectedSummary?.role ?? t("details");
-  const selectedCompany = detail.data?.company ?? selectedSummary?.company ?? "";
-  const selectedLocation = detail.data?.location ?? selectedSummary?.location;
 
   function toggleCreating() {
     if (!creating) createMutation.reset();
@@ -217,16 +213,16 @@ export default function Page() {
         className="absolute inset-0 z-0 h-auto min-h-0 w-auto rounded-control p-0 hover:bg-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         onClick={event => openDetails(application.id, event.currentTarget)}
       />
-      <div className="pointer-events-none relative z-10 grid gap-1.5">
-        <h3 className="m-0 min-w-0 truncate pe-8 text-sm font-semibold leading-5 text-ink">
-          <bdi>{application.role}</bdi>
+      <div className="pointer-events-none relative z-10 grid gap-2">
+        <h3 className="m-0 min-w-0 truncate text-base font-semibold leading-6 text-ink">
+          <bdi className="capitalize">{application.role}</bdi>
         </h3>
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-          <p className="m-0 min-w-0 flex-1 truncate text-xs leading-4 text-muted">
-            <bdi className="font-medium text-ink/80">{application.company}</bdi>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <p className="m-0 min-w-0 flex-1 basis-40 truncate text-sm leading-5 text-muted">
+            <bdi className="font-medium capitalize text-ink/80">{application.company}</bdi>
             {application.location && <><span aria-hidden="true"> · </span><bdi>{application.location}</bdi></>}
           </p>
-          <div className="pointer-events-auto relative z-20 shrink-0">
+          <div className="pointer-events-auto relative z-20 flex min-w-0 flex-wrap items-center gap-1.5">
             <StagePicker
               application={application}
               disabled={stageBusy}
@@ -236,22 +232,22 @@ export default function Page() {
                 setPendingStage({ application, stage });
               }}
             />
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              aria-label={t("deleteNamed", names)}
+              onClick={() => {
+                removeMutation.reset();
+                setDeleteTarget(application);
+              }}
+            >
+              <Trash2 aria-hidden="true" />
+              {t("delete")}
+            </Button>
           </div>
         </div>
       </div>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label={t("deleteNamed", names)}
-        className="pointer-events-auto absolute end-1.5 top-1.5 z-20 size-8 text-muted hover:bg-destructive/10 hover:text-destructive focus-visible:ring-destructive/20"
-        onClick={() => {
-          removeMutation.reset();
-          setDeleteTarget(application);
-        }}
-      >
-        <Trash2 aria-hidden="true" />
-      </Button>
     </article>;
   }
 
@@ -326,19 +322,18 @@ export default function Page() {
         </div>}
 
     <Dialog open={selected !== null} onOpenChange={open => { if (!open) closeDetails(); }}>
-      <DialogContent className="sm:max-w-2xl" onCloseAutoFocus={event => {
-        event.preventDefault();
-        const target = returnFocusRef.current;
-        returnFocusRef.current = null;
-        if (target?.isConnected) target.focus();
-      }}>
-        <DialogHeader className="pe-8">
-          <p className="m-0 text-xs font-semibold uppercase tracking-wide text-muted">{t("details")}</p>
-          <DialogTitle className="text-xl"><bdi>{selectedRole}</bdi></DialogTitle>
-          <DialogDescription>
-            <bdi>{selectedCompany}</bdi>
-            {selectedLocation && <><span aria-hidden="true"> · </span><bdi>{selectedLocation}</bdi></>}
-          </DialogDescription>
+      <DialogContent
+        className="sm:max-w-2xl"
+        aria-describedby={undefined}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          const target = returnFocusRef.current;
+          returnFocusRef.current = null;
+          if (target?.isConnected) target.focus();
+        }}
+      >
+        <DialogHeader className="pe-10">
+          <DialogTitle className="text-xl">{t("details")}</DialogTitle>
         </DialogHeader>
         {detail.isError ?
           <Alert variant="destructive">
@@ -513,7 +508,7 @@ export default function Page() {
           <AlertDialogHeader>
             <AlertDialogTitle>{t("delete")}</AlertDialogTitle>
             <AlertDialogDescription>
-              <bdi>{deleteTarget.role}</bdi> · <bdi>{deleteTarget.company}</bdi>. {t("deleteConfirm")}
+              <bdi className="capitalize">{deleteTarget.role}</bdi> · <bdi className="capitalize">{deleteTarget.company}</bdi>. {t("deleteConfirm")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {removeMutation.isError && <Alert variant="destructive">
