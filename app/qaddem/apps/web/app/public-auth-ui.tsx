@@ -10,8 +10,9 @@ import { newPasswordSchema, passwordMaximum, passwordMinimum, registrationInputS
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, asError, authChallengeKey, clearSession, publicAuthStatusKey, sessionKey } from "./api";
+import { GoogleAuth } from "./google-auth";
 import { localizedError } from "./localized-error";
 import { publicAuthApi } from "./public-auth-api";
 import { Screen } from "./screen";
@@ -84,19 +85,9 @@ export function PublicAuthStart({ mode }: { mode: "signup" | "reset" }) {
 
   function checkPassword(value: string) {
     const valid = newPasswordSchema.safeParse(value).success;
-    setShowRules(value.length > 0 && !valid);
-    setShowConfirmation(valid);
+    setShowRules(visible => !valid && (value.length > 0 || visible));
+    if (valid) setShowConfirmation(true);
     return valid;
-  }
-
-  function finishPassword(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === "Tab" && !event.shiftKey) {
-      checkPassword(event.currentTarget.value);
-    } else if (event.key === "Enter" && !showConfirmation && checkPassword(event.currentTarget.value)) {
-      event.preventDefault();
-      focusConfirmation.current = true;
-    }
   }
 
   const mutation = useMutation({
@@ -147,6 +138,10 @@ export function PublicAuthStart({ mode }: { mode: "signup" | "reset" }) {
     {status.isPending && <p role="status">{t("checkingSession")}</p>}
     <Failure error={status.error} />
     {status.data?.enabled === false && <p>{t("publicAuth.closed")}</p>}
+    {status.data?.enabled && mode === "signup" && <>
+      <GoogleAuth />
+      <div className="auth-divider">{t("authUi.or")}</div>
+    </>}
     {status.data?.enabled && <form onSubmit={submit} className="grid gap-5" aria-busy={mutation.isPending}>
       <div className="grid gap-2">
         <Label htmlFor="auth-email">{t("email")}</Label>
@@ -162,11 +157,11 @@ export function PublicAuthStart({ mode }: { mode: "signup" | "reset" }) {
         <PasswordInput ref={passwordInput} id="new-password" name="password" autoComplete="new-password"
           maxLength={passwordMaximum} aria-invalid={showRules || undefined}
           aria-describedby={showRules ? "signup-password-rules" : undefined} required
-          onKeyDown={finishPassword}
           onChange={event => {
-            const value = event.currentTarget.value;
-            setShowConfirmation(false);
-            setShowRules(visible => visible && value.length > 0 && !newPasswordSchema.safeParse(value).success);
+            if (newPasswordSchema.safeParse(event.currentTarget.value).success) {
+              setShowConfirmation(true);
+              setShowRules(false);
+            }
             if (problem === "passwordMismatch") setProblem(null);
           }} />
         {showRules && <p id="signup-password-rules" role="alert" className="text-sm text-destructive">

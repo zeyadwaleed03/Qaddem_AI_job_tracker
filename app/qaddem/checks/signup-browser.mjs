@@ -72,11 +72,6 @@ try {
     await evaluate(`document.querySelector(${JSON.stringify(selector)}).focus()`);
     await send("Input.insertText", { text: value });
   };
-  const press = async (key, windowsVirtualKeyCode) => {
-    for (const type of ["keyDown", "keyUp"]) {
-      await send("Input.dispatchKeyEvent", { type, key, windowsVirtualKeyCode });
-    }
-  };
   const has = selector => evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`);
   const submit = () => evaluate("document.querySelector('.auth-form form').requestSubmit()");
   const password = "#new-password";
@@ -89,7 +84,33 @@ try {
   assert.equal(await has(confirmation), false);
   assert.equal(await has(requirements), false);
   assert.equal(await evaluate('document.querySelector(".auth-form form").querySelector("button:not([type=button])").textContent'), "Create account");
+  const googleButton = ".auth-form .google-button";
+  const { enabled: googleEnabled } = await (await fetch(origin + "/api/auth/google/status")).json();
+  await waitFor(`document.querySelector("${googleButton}")?.disabled === ${!googleEnabled}`);
   await screenshot("pb1-after-signup");
+
+  if (googleEnabled) {
+    // Test the real start endpoint without leaving the isolated stack.
+    await send("Fetch.enable", { patterns: [{ urlPattern: "https://accounts.google.com/*" }] });
+    let paused;
+    const captureGoogle = event => {
+      const message = JSON.parse(event.data);
+      if (message.method === "Fetch.requestPaused") paused = message.params;
+    };
+    socket.addEventListener("message", captureGoogle);
+    const oldDocument = await evaluate("performance.timeOrigin");
+    await click(googleButton);
+    const { requestId, request } = await until(async () => paused);
+    const authorizationUrl = new URL(request.url);
+    assert.equal(authorizationUrl.pathname, "/o/oauth2/v2/auth");
+    assert.equal(authorizationUrl.searchParams.get("redirect_uri"), origin + "/api/auth/google/callback");
+    assert.ok(authorizationUrl.searchParams.get("state"));
+    await send("Fetch.failRequest", { requestId, errorReason: "Aborted" });
+    await send("Fetch.disable");
+    socket.removeEventListener("message", captureGoogle);
+    await send("Page.navigate", { url: origin + "/signup" });
+    await waitFor(`performance.timeOrigin !== ${oldDocument} && Boolean(document.querySelector("${password}"))`);
+  }
 
   const email = `signup-${randomUUID().slice(0, 8)}@example.test`;
   await fill("#auth-email", email);
@@ -107,11 +128,13 @@ try {
   assert.equal(await has(confirmation), false);
   await screenshot("pb1-signup-password-guidance");
 
-  await fill(password, "A!");
-  assert.equal(await has(requirements), false, "Clear the warning as soon as the requirement is met");
-  assert.equal(await has(confirmation), false, "Wait for a completion action before revealing confirmation");
-  await press("Enter", 13);
-  await waitFor(`document.activeElement.id === "confirm-password"`);
+  await fill(password, "A");
+  assert.equal(await has(requirements), true, "Keep guidance while the edited password is still invalid");
+  assert.equal(await has(confirmation), false);
+  await fill(password, "!");
+  assert.equal(await has(requirements), false, "Clear guidance as soon as the password meets all rules");
+  assert.equal(await has(confirmation), true, "Reveal confirmation as soon as the password is valid");
+  assert.equal(await evaluate("document.activeElement.id"), "new-password");
   await screenshot("pb1-signup-confirm-password");
 
   await fill(confirmation, "Different!1234");
@@ -121,11 +144,10 @@ try {
 
   await evaluate('document.querySelector("#new-password").focus()');
   await send("Input.insertText", { text: "9" });
-  assert.equal(await has(confirmation), false, "The edited password needs a new confirmation");
-  await press("Tab", 9);
-  await waitFor('Boolean(document.querySelector("#confirm-password"))');
-  assert.equal(await evaluate('document.querySelector("#confirm-password").value'), "");
+  assert.equal(await has(confirmation), true, "Keep confirmation visible when editing the password again");
+  assert.equal(await evaluate('document.querySelector("#confirm-password").value'), "Different!1234");
   const signupPassword = await evaluate('document.querySelector("#new-password").value');
+  await evaluate('document.querySelector("#confirm-password").select()');
   await fill(confirmation, signupPassword);
   await submit();
   await waitFor('location.pathname === "/auth/verify" && Boolean(document.querySelector("#email-code"))');
@@ -145,7 +167,7 @@ try {
   await submit();
   await waitFor('location.pathname === "/applications"');
   assert.equal(await evaluate('fetch("/api/auth/me").then(response => response.json()).then(owner => owner.email)'), email);
-  console.log("Verified signup password guidance, confirmation on Enter and Tab, mismatch recovery, and email verification in Chrome.");
+  console.log("Verified the signup Google entry point, password guidance, automatic confirmation, and email verification in Chrome.");
 } finally {
   socket?.close();
   chrome.kill();
