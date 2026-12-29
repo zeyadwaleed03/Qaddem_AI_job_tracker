@@ -2,6 +2,16 @@
 
 Describe the change and why it is needed.
 
+## Before and after
+
+For frontend or UI/UX changes, show the same screen or interaction from the base branch and this PR. Include the original experience for a feature and the reproduced issue for a fix. Embed screenshots side by side or attach a recording of each state when the change is interactive. Use matching test data, viewport, language and theme. Add a comparison for mobile, Arabic RTL or a different theme when it is affected. Use synthetic data.
+
+| Before (base branch) | After (this PR) |
+| --- | --- |
+| <!-- Embed the original screenshot or attach a recording. --> | <!-- Embed the updated screenshot or attach a recording. --> |
+
+For other changes, write `Not applicable`.
+
 ## Plan versus actual
 
 Identify the task, sprint and milestone. Link the original criteria and fill in one row per outcome.

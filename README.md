@@ -4,11 +4,19 @@ A hands-on project for learning how to build, deploy, and operate cloud applicat
 
 ## Qaddem (قدّم)
 
-[Qaddem — Job Tracker with AI Coach](docs/qaddem.md) will be the application used to learn storage, asynchronous processing, deployment and recovery. Follow the [$0 spending policy](docs/FREE_ONLY.md). Release on local Compose or a dedicated EC2 VM with its own HTTPS hostname if the entire stack fits within remaining AWS Free Tier allowances or eligible credits at $0. The [release plan](docs/RELEASES.md) targets eight two-week sprints for the private board, English and Arabic PDF versions and AI matching. Forwarded job alerts follow on Compose before local k3s. EKS remains a design exercise.
+[Qaddem](docs/qaddem.md) is a private job tracker with an English and Arabic interface, right-to-left layout and light and dark themes. The latest merged version runs locally on Compose with Next.js, a NestJS modular monolith and private PostgreSQL. [ADR-0002](docs/adr/0002-qaddem.md) records the architecture decision.
 
-The [local tracker workspace](app/qaddem/README.md) runs Next.js, a NestJS modular monolith and private PostgreSQL with Prisma migrations. The VM deploys independently from its published image. The next [roadmap task](docs/ROADMAP.md) adds owner-scoped application CRUD. Password login, Google account linking and protected feature previews are implemented locally. Live Google sign-in requires configuration. [ADR-0002](docs/adr/0002-qaddem.md) explains the proposed service split.
+| Available on `main` | What you can do locally |
+| --- | --- |
+| Private access | Provision one owner, sign in with a password and link an eligible Google account once OAuth is configured. |
+| Applications | Track jobs in a searchable list or board, move them between stages, add notes and review posting revisions and stage history. |
+| Documents | Upload, preview, download and delete private PDF versions. Attach an exact version to an application. The background worker extracts English and Arabic text and reports unreadable or image-only PDFs. |
 
-## Current implementation
+The [tracker workspace guide](app/qaddem/README.md) covers local setup. The [roadmap review](docs/ROADMAP.md#open-qaddem-pull-requests) tracks the two open PRs for offline CV matching and verified signup and recovery.
+
+The [release plan](docs/RELEASES.md) targets a private Compose release first, followed by forwarded job alerts and then local k3s. A dedicated EC2 tracker deployment requires verified full-stack coverage and authorization under the [$0 spending policy](docs/FREE_ONLY.md). The EC2 learning stack below deploys independently from its published image.
+
+## EC2 learning deployment
 
 - **Infrastructure:** Terraform provisions a VPC, subnet, EC2 instance, security group, and Elastic IP in one Availability Zone.
 - **Configuration:** Ansible installs Docker and deploys the application.
@@ -92,7 +100,7 @@ make lint
 
 TFLint and yamllint style checks are not enabled yet; they require tool setup in local/CI environments and a separate review of existing files to avoid unrelated formatting changes.
 
-Run `cd app/qaddem && corepack pnpm test` against the running tracker to verify local networking, the landing page and both service probes. Run `node --test checks/persistence.mjs` from the same workspace for the separate PostgreSQL restart test.
+Follow the [tracker checks](app/qaddem/README.md#start-and-verify) for local smoke tests and the isolated persistence suite, which covers database restart, authentication, applications, PDF storage and background processing.
 
 ## Project practices
 

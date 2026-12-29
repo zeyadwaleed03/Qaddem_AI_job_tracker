@@ -4,7 +4,7 @@
 
 - `apps/web` contains the Next.js frontend.
 - `apps/core` contains the NestJS API.
-- `packages/contracts` contains TypeScript types shared by both apps.
+- `packages/contracts` contains shared Zod HTTP schemas and inferred TypeScript types.
 
 A monorepo keeps these packages and the infrastructure in one Git repository. pnpm installs dependencies from one workspace lockfile and links local packages. For example, both apps import the same HealthResponse type from @qaddem/contracts.
 
