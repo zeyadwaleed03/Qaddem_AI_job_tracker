@@ -1,10 +1,13 @@
 import {
-  matchAnalysisSchema, matchListSchema, matchRequestInputSchema, matchRequestResponseSchema,
+  coachAvailabilitySchema, matchAnalysisSchema, matchListSchema, matchRequestInputSchema, matchRequestResponseSchema,
   type MatchRequestInput,
 } from "@qaddem/contracts";
 import { request } from "../../api";
 
 export const aiCoachApi = {
+  async availability(signal?: AbortSignal) {
+    return coachAvailabilitySchema.parse(await request("ai-coach/availability", { signal }));
+  },
   async list(applicationId?: string, signal?: AbortSignal) {
     const query = applicationId ? "?applicationId=" + encodeURIComponent(applicationId) : "";
     return matchListSchema.parse(await request("ai-coach/matches" + query, { signal }));

@@ -1,17 +1,34 @@
 import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import { matchResultSchema, type MatchResult } from "@qaddem/contracts";
+import { matchResultSchema, type MatchFailure, type MatchLanguage, type MatchMode, type MatchResult } from "@qaddem/contracts";
 
 export const matchModel = "fake-deterministic-coach-v1";
 export const matchPromptVersion = "match-v1";
+export const keywordModel = "keyword-overlap-v1";
+export const offlineModel = "qwen3-1.7b-q4-k-m-daeb8e2";
 
 export interface MatchCoachInput {
   cvText: string;
   postingText: string;
+  language?: MatchLanguage;
 }
 
-export abstract class CoachClient {
-  abstract analyze(input: MatchCoachInput): Promise<MatchResult>;
+export class MatchProcessingError extends Error {
+  constructor(readonly failure: MatchFailure) {
+    super(failure);
+  }
+}
+
+export function matchEngine(mode: MatchMode) {
+  switch (mode) {
+    case "OFFLINE": return { model: offlineModel, promptVersion: "offline-match-v1" };
+    case "KEYWORDS": return { model: keywordModel, promptVersion: "keyword-match-v1" };
+    case "SIMULATION": return { model: matchModel, promptVersion: matchPromptVersion };
+  }
+}
+
+export function isMatchRetryable(failure: MatchFailure | null) {
+  return failure !== "INVALID_RESULT" && failure !== "INPUT_UNAVAILABLE";
 }
 
 export function matchInputHash(
@@ -19,17 +36,25 @@ export function matchInputHash(
   postingText: string,
   model = matchModel,
   promptVersion = matchPromptVersion,
+  mode: MatchMode = "SIMULATION",
+  language: MatchLanguage | null = null,
 ) {
-  return createHash("sha256")
+  const hash = createHash("sha256")
     .update(cvText).update("\0")
     .update(postingText).update("\0")
     .update(model).update("\0")
-    .update(promptVersion)
-    .digest("hex");
+    .update(promptVersion);
+  // Preserve the identity of previously saved simulations.
+  if (mode !== "SIMULATION") hash.update("\0").update(mode).update("\0").update(language ?? "");
+  return hash.digest("hex");
 }
 
-const tokenPattern = /[\p{L}\p{N}][\p{L}\p{N}+#._-]*/gu;
+const tokenPattern = /[\p{L}\p{N}][\p{L}\p{N}\p{M}+#._-]*/gu;
 const maxTokens = 20_000;
+const postingBoilerplate = new Set([
+  "need", "looking", "seeking", "preferred", "essential", "apply", "run", "operate", "verify",
+  "نبحث", "إدارة", "تشغيل", "متابعة", "يشترط",
+]);
 const stopWords = new Set([
   "the", "and", "for", "with", "from", "that", "this", "you", "your", "are", "was", "were",
   "have", "has", "had", "will", "would", "can", "could", "not", "but", "our", "their", "they",
@@ -47,13 +72,33 @@ const stopWords = new Set([
   "مطلوب", "المطلوب", "المسؤوليات", "الشركة", "الفريق",
 ]);
 
-function normalize(text: string) {
+export function normalizeMatchText(text: string) {
   return text.normalize("NFKC").replace(/[\u064B-\u065F\u0670]/g, "").toLowerCase();
+}
+
+export function describeMatchTerm(term: string, found: boolean, language?: MatchLanguage) {
+  if (language === "ar") return found ? `تتضمن السيرة الذاتية «${term}».` : `لم يظهر «${term}» في نص السيرة الذاتية.`;
+  if (language === "en") return found ? `The CV contains “${term}”.` : `No exact match for “${term}” in the CV.`;
+  return term;
+}
+
+export function postingSkillCandidates(text: string): string[] {
+  const candidates = new Map<string, { term: string; named: boolean }>();
+  for (const match of text.matchAll(tokenPattern)) {
+    const term = match[0].replace(/[._-]+$/g, "");
+    const key = normalizeMatchText(term);
+    if (term.length < 2 || term.length > 48 || !/\p{L}/u.test(term) || stopWords.has(key) || postingBoilerplate.has(key)) continue;
+    const preceding = text.slice(Math.max(0, match.index - 4), match.index);
+    const named = /[A-Z]/.test(term.slice(1)) || /[+#.\d]/.test(term) ||
+      (/^[A-Z]/.test(term) && preceding.trim() !== "" && !/[.!?\r\n]\s*$/u.test(preceding));
+    if (!candidates.has(key) || (named && !candidates.get(key)?.named)) candidates.set(key, { term, named });
+  }
+  return [...candidates.values()].sort((a, b) => Number(b.named) - Number(a.named)).slice(0, 40).map(entry => entry.term);
 }
 
 function tokenCounts(text: string) {
   const counts = new Map<string, number>();
-  for (const raw of (normalize(text).match(tokenPattern) ?? []).slice(0, maxTokens)) {
+  for (const raw of (normalizeMatchText(text).match(tokenPattern) ?? []).slice(0, maxTokens)) {
     const token = raw.replace(/[._-]+$/g, "");
     if (token.length < 3 || token.length > 48 || stopWords.has(token)) continue;
     counts.set(token, (counts.get(token) ?? 0) + 1);
@@ -61,33 +106,26 @@ function tokenCounts(text: string) {
   return counts;
 }
 
-function sentences(text: string) {
-  const result: string[] = [];
-  const add = (value: string) => {
-    const sentence = value.replace(/\s+/g, " ").trim();
-    if (!sentence) return;
-    const quote = sentence.length > 360 ? sentence.slice(0, 360).trimEnd() : sentence;
-    if (!result.includes(quote)) result.push(quote);
-  };
-  for (const part of text.split(/[\n\r.!?؟。]+/)) {
-    if (result.length >= 40) break;
-    if (part.replace(/\s+/g, " ").trim().length >= 12) add(part);
-  }
-  if (!result.length) {
-    for (const part of text.split(/[\n\r.!?؟。]+/)) {
-      if (result.length >= 40) break;
-      add(part);
+function evidenceQuote(text: string, term?: string): string | undefined {
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    if (!term) return line.trim().slice(0, 360).trimEnd();
+    for (const token of line.matchAll(tokenPattern)) {
+      if (normalizeMatchText(token[0]).replace(/[._-]+$/g, "") !== term) continue;
+      const start = Math.max(0, token.index - 100);
+      return line.slice(start, start + 360).trim();
     }
   }
-  return result;
+  return undefined;
 }
 
 @Injectable()
-export class FakeCoachClient extends CoachClient {
+export class KeywordCoachClient {
   async analyze(input: MatchCoachInput): Promise<MatchResult> {
     const cvCounts = tokenCounts(input.cvText);
     const postingCounts = tokenCounts(input.postingText);
     const ranked = [...postingCounts.entries()]
+      .filter(([term]) => !input.language || !postingBoilerplate.has(term))
       .sort(([leftTerm, leftCount], [rightTerm, rightCount]) =>
         rightCount - leftCount || (leftTerm < rightTerm ? -1 : leftTerm > rightTerm ? 1 : 0))
       .slice(0, 12);
@@ -95,12 +133,9 @@ export class FakeCoachClient extends CoachClient {
     const matched = ranked.filter(([term]) => cvCounts.has(term)).map(([term]) => term);
     const missing = ranked.filter(([term]) => !cvCounts.has(term)).map(([term]) => term);
     const score = ranked.length ? Math.round(100 * matched.length / ranked.length) : 0;
-    // Keep result values language-neutral so the EN/AR UI controls the wording.
-    const strengths = matched.slice(0, 6);
-    const missingSkills = missing.slice(0, 6);
+    const strengths = matched.slice(0, 6).map(term => describeMatchTerm(term, true, input.language));
+    const missingSkills = missing.slice(0, 6).map(term => describeMatchTerm(term, false, input.language));
 
-    const cvSentences = sentences(input.cvText);
-    const postingSentences = sentences(input.postingText);
     const evidence: MatchResult["evidence"] = [];
     const seen = new Set<string>();
     const addEvidence = (source: "CV" | "POSTING", quote: string | undefined) => {
@@ -111,17 +146,17 @@ export class FakeCoachClient extends CoachClient {
       evidence.push({ source, quote });
     };
     for (const term of matched) {
-      const line = cvSentences.find(sentence => normalize(sentence).includes(term));
+      const line = evidenceQuote(input.cvText, term);
       if (line) addEvidence("CV", line);
       if (evidence.filter(item => item.source === "CV").length >= 2) break;
     }
     for (const term of [...missing, ...focus]) {
-      const line = postingSentences.find(sentence => normalize(sentence).includes(term));
+      const line = evidenceQuote(input.postingText, term);
       if (line) addEvidence("POSTING", line);
       if (evidence.filter(item => item.source === "POSTING").length >= 2) break;
     }
-    if (!evidence.some(item => item.source === "CV")) addEvidence("CV", cvSentences[0]);
-    if (!evidence.some(item => item.source === "POSTING")) addEvidence("POSTING", postingSentences[0]);
+    if (!evidence.some(item => item.source === "CV")) addEvidence("CV", evidenceQuote(input.cvText));
+    if (!evidence.some(item => item.source === "POSTING")) addEvidence("POSTING", evidenceQuote(input.postingText));
 
     return matchResultSchema.parse({
       score,

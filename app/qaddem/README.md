@@ -190,7 +190,7 @@ The applications page provides list and board views, search and stage filtering,
 
 ## Private CV storage
 
-The CV library reserves a document version, then uploads PDF bytes through a signed owner-bound URL. Each reservation specifies a filename and exact byte size up to 5 MiB. Core verifies request content type, size, PDF header and EOF marker before storing it on the document-objects volume. Links expire after five minutes and restart invalidates them. Stored versions cannot be overwritten. The application detail view can attach any stored version belonging to the current owner. New CV versions leave earlier application references intact.
+The CV library reserves a document version, then uploads PDF bytes through a signed owner-bound URL. Each reservation specifies a filename and exact byte size up to 5 MiB. Core verifies request content type, size, PDF header and EOF marker before storing it on the document-objects volume. Links expire after five minutes and restart invalidates them. Stored versions cannot be overwritten. The application detail view can attach any stored version belonging to the current owner. New CV versions leave earlier application references intact. Deleting a version removes its matches and detaches it from applications. Surviving revision numbers stay fixed and new uploads never reuse a deleted revision number within that CV.
 
 The local adapter stores objects on a private filesystem volume. S3-compatible storage is a later exercise. PDF text extraction is handled by the background document job in Task 1.10. Recovery and deleted-record cleanup are later tasks. Keep personal CVs out of Git and use synthetic files in fixtures.
 
@@ -243,35 +243,75 @@ and Arabic text, and the scan contains a raster image with no text layer.
 Run the persistence suite and `node checks/applications-browser.mjs` on an
 isolated Compose stack. The latter requires a fresh synthetic owner.
 
-## Local AI coach (Task 1.11)
+## Offline AI Coach (Task 1.12)
 
-The `/ai-coach` page compares an exact text-ready CV version with an exact
-posting revision. Select an application, a CV version whose extraction status
-is **Text ready**, and a posting revision, then request a match. Core queues a
-`MATCH_ANALYSIS` durable job in the same PostgreSQL database and processes it
-with a deterministic local fake coach. No model provider, API key or network
-request is used. The saved result shows the relevance score, strengths, gaps
-and missing skills, keywords, supporting CV/posting excerpts, model and prompt
-versions, and the original CV version and posting revision.
+Open **Compare CV** in an application’s details or open **AI Coach** from the
+workspace navigation. The shortcut selects the application and its attached CV
+when extracted text is ready. Choose the exact CV version and posting revision.
+A new offline match saves its English or Arabic explanation in the interface
+language selected at submission. Evidence excerpts retain their original text.
+If offline AI is unavailable or a match fails, **Compare keywords** is a
+separate action. History labels offline AI, keyword comparisons and older
+simulations.
 
-`POST /api/ai-coach/matches` accepts `{ applicationId, cvVersionId,
-postingRevisionId? }`; omitting the posting revision selects the latest one.
-Requests are owner-scoped and reject anonymous access, unready or non-text CVs,
-foreign records and invalid payloads. Repeating the same CV version and posting
-revision reuses only an already completed match without creating duplicate
-rows or jobs. `GET /api/ai-coach/matches?applicationId=` lists saved matches,
-`GET /api/ai-coach/matches/:id` reads one, and `POST
-/api/ai-coach/matches/:id/retry` requeues a failed match with a fresh bounded
-attempt cycle. Match status comes from the lease-fenced job; queued and running
-matches refresh in the page. A new posting revision or CV version creates a
-separate saved input while preserving earlier results. The existing `/jobs`
-API remains document-extraction only.
+### Enable local inference
 
-The UI is localized in English and Arabic, with RTL-safe metadata and readable
-excerpts, and clears its private match caches at sign-out. Run the isolated
-database checks with `node --test checks/persistence.mjs`. Against a fresh
-isolated stack with a synthetic owner password supplied through
-`QADDEM_SYNTHETIC_PASSWORD`, `node checks/ai-coach-browser.mjs` verifies the
-completed match, reuse notice, saved history and EN/AR mobile layout. Set
-`QADDEM_SMOKE_ORIGIN` and the stack's `PUBLIC_ORIGIN` to the same loopback
-origin when the isolated web port is not 3000.
+Ordinary Compose startup supports keyword comparisons. To opt into offline
+AI, download the pinned [Qwen3 1.7B Q4_K_M model file][qwen-gguf] to a local
+path outside Git and verify the SHA-256 digest below.
+
+```text
+d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5
+```
+
+Point the offline Compose override at that absolute path.
+
+```bash
+export QADDEM_OFFLINE_MODEL_FILE=/absolute/path/to/Qwen3-1.7B-Q4_K_M.gguf
+docker compose -f docker-compose.dev.yaml -f docker-compose.offline.yaml up --build --wait
+```
+
+The pinned llama.cpp container uses CPU inference and accepts connections only
+on a private Compose network shared with Core. It mounts the model read-only,
+publishes no port, and makes no hosted inference requests. It has a single
+inference slot, a 4,096-token context window and a 1,900 MiB memory limit. Core
+uses up to the first 3,200 characters of each input and bounds each inference
+attempt to 75 seconds. The model selects concrete requirements from the
+posting. Core removes terms absent from the source, checks for whole-phrase
+evidence in the CV excerpts, and builds the score and localized explanation
+from that comparison. It does not infer skills from synonyms or related
+experience. Keep the origin, model file and stack on the local machine.
+
+[qwen-gguf]: https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/blob/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf
+
+### API and verification
+
+`GET /api/ai-coach/availability` reports local model readiness. To start a
+match, post the exact `applicationId`, `cvVersionId`, `postingRevisionId`,
+`mode` (`OFFLINE` or `KEYWORDS`) and `language` (`en` or `ar`) to
+`/api/ai-coach/matches`. Legacy requests without mode or language still use
+simulation and may omit the posting revision to select the latest. Record access
+is owner-scoped. The application lock and unique input fingerprint keep
+duplicate submissions on one job. Completed results are reused only for the
+same inputs, mode, model, prompt version and language.
+
+Match history uses the existing list and read endpoints. The retry endpoint
+requeues retriable failures. Match jobs and document extraction run in separate
+worker slots so a long match does not hold up an upload. The job lease fences
+late writes and Core keeps raw input and output text out of logs.
+
+Run the isolated database checks with `node --test checks/persistence.mjs`.
+Against a fresh isolated stack with a synthetic owner, pass
+`QADDEM_SYNTHETIC_PASSWORD` and run `node checks/ai-coach-browser.mjs` for the
+keyword path. With the offline override and model ready, also set
+`QADDEM_EXPECT_OFFLINE=1` to check real English and Arabic matches. Set
+`QADDEM_SMOKE_ORIGIN` and the stack’s `PUBLIC_ORIGIN` to the same loopback
+origin when the isolated web port differs from 3000.
+
+Run the synthetic English, Arabic and mixed-language benchmark after the model
+is ready.
+
+```bash
+docker compose -f docker-compose.dev.yaml -f docker-compose.offline.yaml \
+  exec -T core node - < checks/offline-coach-benchmark.cjs
+```

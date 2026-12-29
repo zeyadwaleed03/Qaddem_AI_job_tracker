@@ -6,16 +6,18 @@ const { JobsWorker } = require("./apps/core/dist/jobs/jobs.worker.js");
 const { DocumentProcessor } = require("./apps/core/dist/jobs/document-processor.js");
 const { LocalObjectStorage } = require("./apps/core/dist/documents/local-object-storage.js");
 const { AiCoachService } = require("./apps/core/dist/ai-coach/ai-coach.service.js");
-const { FakeCoachClient } = require("./apps/core/dist/ai-coach/coach-client.js");
+const { KeywordCoachClient, matchInputHash } = require("./apps/core/dist/ai-coach/coach-client.js");
+const { OfflineCoachClient } = require("./apps/core/dist/ai-coach/offline-coach-client.js");
 const { MatchProcessor } = require("./apps/core/dist/ai-coach/match-processor.js");
 
 async function verify() {
   const db = new Database();
   const jobs = new JobsService(db);
   const storage = new LocalObjectStorage();
-  const matchProcessor = new MatchProcessor(db, new FakeCoachClient());
+  const offline = new OfflineCoachClient();
+  const matchProcessor = new MatchProcessor(db, new KeywordCoachClient(), offline);
   const worker = new JobsWorker(jobs, new DocumentProcessor(db, storage), matchProcessor);
-  const coach = new AiCoachService(db);
+  const coach = new AiCoachService(db, offline);
   const pdf = Buffer.from(fixtures["synthetic-cv"], "base64");
   const staleResult = { checksum: "stale", status: "READY", text: "stale" };
   try {
@@ -106,11 +108,18 @@ async function verify() {
     console.log("Scanned and malformed PDFs produce distinct terminal extraction statuses.");
     console.log("Atomic claims, bounded retries, lease recovery, replay fencing, ownership and failed-job retry verified.");
 
-    const shortResult = await new FakeCoachClient().analyze({
+    const shortResult = await new KeywordCoachClient().analyze({
       cvText: "SQL\nRust", postingText: "SQL\nRust",
     });
     assert.ok(shortResult.strengths.includes("sql"));
     assert.deepEqual(new Set(shortResult.evidence.map(item => item.source)), new Set(["CV", "POSTING"]));
+
+    const exactEvidence = await new KeywordCoachClient().analyze({
+      cvText: "NoSQL experience in a different role.\nUsed SQL and Node.js.",
+      postingText: "Requires SQL and Node.js.",
+    });
+    assert.ok(exactEvidence.evidence.some(item => item.source === "CV" && item.quote === "Used SQL and Node.js."));
+    assert.ok(!exactEvidence.evidence.some(item => item.source === "CV" && item.quote.includes("NoSQL")));
 
     const application = await db.application.create({
       data: {
@@ -125,7 +134,24 @@ async function verify() {
         error => error.status === 409,
       );
     }
+    const posting = application.postingRevisions[0];
+    const oldModel = "previous-fixture-model";
+    const oldPrompt = "previous-fixture-prompt";
+    const historical = await db.matchAnalysis.create({
+      data: {
+        ownerId: owner.id, applicationId: application.id, cvVersionId: versionId, postingRevisionId: posting.id,
+        model: oldModel, promptVersion: oldPrompt,
+        inputHash: matchInputHash(row.extractedText, posting.text, oldModel, oldPrompt),
+        result: shortResult, completedAt: new Date(),
+        job: { create: { ownerId: owner.id, kind: "MATCH_ANALYSIS", status: "SUCCEEDED" } },
+      },
+    });
     const firstRequest = await coach.request(owner.id, { applicationId: application.id, cvVersionId: versionId });
+    assert.notEqual(firstRequest.match.id, historical.id);
+    assert.equal(firstRequest.created, true);
+    assert.deepEqual((await coach.get(owner.id, historical.id)).result, shortResult);
+    assert.equal((await coach.get(owner.id, historical.id)).mode, "SIMULATION");
+    assert.equal((await coach.get(owner.id, historical.id)).language, null);
     assert.equal(firstRequest.reused, false);
     assert.equal(firstRequest.match.status, "QUEUED");
     assert.equal(firstRequest.match.postingRevision, 1);
@@ -178,6 +204,13 @@ async function verify() {
     assert.deepEqual(firstDone.result, matchResult);
     assert.deepEqual((await db.matchAnalysis.findUniqueOrThrow({ where: { id: firstRequest.match.id } })).result, matchResult);
     assert.ok(firstDone.completedAt);
+    const completingSnapshot = {
+      ...firstDone, createdAt: new Date(firstDone.createdAt), completedAt: null, result: null,
+      cvVersion: { revision: firstDone.cvVersionRevision }, postingRevision: { revision: firstDone.postingRevision },
+      job: { status: "SUCCEEDED", attempts: firstDone.attempts, failure: null },
+    };
+    const snapshotReader = new AiCoachService({ matchAnalysis: { findFirst: async () => completingSnapshot } }, offline);
+    assert.equal((await snapshotReader.get(owner.id, firstDone.id)).status, "RUNNING");
     for (const item of matchResult.evidence) {
       assert.ok(["CV", "POSTING"].includes(item.source));
       assert.ok(item.quote.length <= 400);
@@ -191,7 +224,7 @@ async function verify() {
     assert.equal(completedRepeat.created, false);
     assert.equal(completedRepeat.match.id, firstRequest.match.id);
     assert.equal(await db.job.count({ where: { matchAnalysisId: firstRequest.match.id } }), 1);
-    assert.equal(await db.matchAnalysis.count({ where: { applicationId: application.id } }), 1);
+    assert.equal(await db.matchAnalysis.count({ where: { applicationId: application.id } }), 2);
 
     // Changing the posting revision creates a distinct saved input while preserving the first result.
     const revised = await db.application.update({
@@ -243,8 +276,95 @@ async function verify() {
     assert.equal(recovered.attempts, 1);
     assert.ok(recovered.result);
 
+    const inputs = { applicationId: application.id, cvVersionId: versionId, postingRevisionId: posting.id };
+    assert.deepEqual(await offline.availability(), { offline: "DISABLED", model: null });
+    await assert.rejects(coach.request(owner.id, { ...inputs, mode: "OFFLINE", language: "ar" }), error => error.status === 409);
+    process.env.QADDEM_OFFLINE_COACH = "1";
+    const modelRequests = [];
+    let transportState = "unavailable";
+    global.fetch = async (url, options) => {
+      if (url === "http://coach-model:8080/health") return new Response(null, { status: transportState === "unavailable" ? 503 : 200 });
+      assert.equal(url, "http://coach-model:8080/v1/chat/completions");
+      assert.equal(options.redirect, "error");
+      const request = JSON.parse(options.body);
+      assert.match(request.messages[0].content, /from ALLOWED_KEYWORDS/);
+      assert.ok(request.response_format.schema.properties.keywords.items.enum.includes("Kubernetes"));
+      assert.ok(request.messages[1].content.includes(posting.text));
+      modelRequests.push(request);
+      if (transportState === "timeout") throw options.signal.reason;
+      if (transportState === "unavailable") return new Response(null, { status: 503 });
+      const result = { keywords: transportState === "invalid"
+        ? ["Unsupported requirement"] : ["PostgreSQL", "Kubernetes", "Unsupported requirement"] };
+      return Response.json({ choices: [{ message: { content: JSON.stringify(result) } }] });
+    };
+    try {
+      assert.equal((await offline.availability()).offline, "UNAVAILABLE");
+      const offlineRequest = { ...inputs, mode: "OFFLINE", language: "ar" };
+      const concurrent = await Promise.all([coach.request(owner.id, offlineRequest), coach.request(owner.id, offlineRequest)]);
+      const jobMatch = concurrent[0].match.id;
+      assert.equal(concurrent[1].match.id, jobMatch);
+      assert.equal(concurrent.filter(request => request.created).length, 1);
+      await worker.runOnce("DOCUMENT_EXTRACTION");
+      assert.equal((await coach.get(owner.id, jobMatch)).status, "QUEUED");
+      await worker.runOnce("MATCH_ANALYSIS");
+      const failed = await coach.get(owner.id, jobMatch);
+      assert.equal(failed.failure, "MODEL_UNAVAILABLE");
+      assert.equal(failed.retryable, true);
+      assert.equal(failed.attempts, 1);
+      const keywordRequest = await coach.request(owner.id, { ...inputs, mode: "KEYWORDS", language: "ar" });
+      assert.notEqual(keywordRequest.match.id, jobMatch);
+      await worker.runOnce("MATCH_ANALYSIS");
+      assert.equal((await coach.get(owner.id, keywordRequest.match.id)).status, "SUCCEEDED");
+      assert.equal(modelRequests.length, 1, "Keyword comparison must not call the model");
+      transportState = "ready";
+      assert.equal((await offline.availability()).offline, "READY");
+      await coach.retry(owner.id, jobMatch);
+      await worker.runOnce("MATCH_ANALYSIS");
+      const offlineDone = await coach.get(owner.id, jobMatch);
+      assert.equal(offlineDone.mode, "OFFLINE");
+      assert.equal(offlineDone.language, "ar");
+      assert.equal(offlineDone.status, "SUCCEEDED");
+      assert.deepEqual(offlineDone.result.keywords, ["PostgreSQL", "Kubernetes"]);
+      assert.match(offlineDone.result.strengths.join(" "), /تتضمن.*PostgreSQL/u);
+      assert.match(offlineDone.result.missingSkills.join(" "), /لم يظهر.*Kubernetes/u);
+      assert.ok(row.extractedText.includes(offlineDone.result.evidence[0].quote));
+      assert.equal(offlineDone.result.evidence[1].quote, posting.text);
+      assert.equal((await coach.request(owner.id, offlineRequest)).reused, true);
+      const english = await coach.request(owner.id, { ...offlineRequest, language: "en" });
+      assert.notEqual(english.match.id, jobMatch);
+      // An invented requirement must never reach result history.
+      transportState = "invalid";
+      const next = await db.postingRevision.create({
+        data: { applicationId: application.id, revision: 3, text: posting.text + " Additional responsibilities." },
+      });
+      const invalid = await coach.request(owner.id, { ...offlineRequest, postingRevisionId: next.id });
+      const englishClaim = await jobs.claim("MATCH_ANALYSIS");
+      assert.equal(englishClaim.matchAnalysisId, english.match.id);
+      await jobs.fail(englishClaim, "INPUT_UNAVAILABLE");
+      await worker.runOnce("MATCH_ANALYSIS");
+      const invalidDone = await coach.get(owner.id, invalid.match.id);
+      assert.equal(invalidDone.failure, "INVALID_RESULT");
+      assert.equal(invalidDone.retryable, false);
+      assert.equal(invalidDone.result, null);
+      await assert.rejects(coach.retry(owner.id, invalid.match.id), error => error.status === 409);
+      const originalTimeout = AbortSignal.timeout;
+      transportState = "timeout";
+      AbortSignal.timeout = () => AbortSignal.abort(new DOMException("Synthetic timeout", "TimeoutError"));
+      try {
+        await assert.rejects(offline.analyze({
+          cvText: row.extractedText, postingText: posting.text, language: "ar",
+        }), error => error.failure === "MODEL_TIMEOUT");
+      } finally {
+        AbortSignal.timeout = originalTimeout;
+      }
+    } finally {
+      global.fetch = originalFetch;
+      delete process.env.QADDEM_OFFLINE_COACH;
+    }
+    console.log("Offline adapter simulation, outage, explicit keyword comparison, provenance, language, cache and evidence fencing verified.");
+
     // Deleting the application removes derived matches and queued match jobs.
-    const matchIds = [firstRequest.match.id, secondRequest.match.id];
+    const matchIds = (await coach.list(owner.id, application.id)).map(match => match.id);
     await db.application.delete({ where: { id: application.id } });
     assert.equal(await db.matchAnalysis.count({ where: { id: { in: matchIds } } }), 0);
     assert.equal(await db.job.count({ where: { matchAnalysisId: { in: matchIds } } }), 0);

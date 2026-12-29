@@ -46,6 +46,35 @@ test("restricted core persists a Wishlist entry across database recreation", (t)
       readFileSync("checks/pdf-upgrade-verify.sql"),
     ]),
   });
+  execFileSync("docker", [...args, "exec", "-T", "--user", "postgres", "db",
+    "psql", "-X", "-d", "qaddem", "-v", "ON_ERROR_STOP=1"], {
+    env: testEnv, stdio: ["pipe", "inherit", "inherit"],
+    input: [
+      'BEGIN; CREATE SCHEMA match_upgrade; SET LOCAL search_path TO match_upgrade;',
+      `CREATE TABLE "MatchAnalysis" (
+        id text PRIMARY KEY, "inputHash" text, result jsonb,
+        "ownerId" text, "applicationId" text, "cvVersionId" text, "postingRevisionId" text
+      );`,
+      `CREATE UNIQUE INDEX "MatchAnalysis_ownerId_applicationId_cvVersionId_postingRevisionId_key"
+        ON "MatchAnalysis" ("ownerId", "applicationId", "cvVersionId", "postingRevisionId");
+        INSERT INTO "MatchAnalysis" (id, "inputHash", result, "ownerId", "applicationId", "cvVersionId", "postingRevisionId")
+        VALUES ('legacy', 'original-hash', '{"score":73}', 'owner', 'application', 'cv', 'posting');`,
+      readFileSync("apps/core/prisma/migrations/202612290001_match_execution/migration.sql", "utf8"),
+      `DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM "MatchAnalysis" WHERE id = 'legacy' AND "inputHash" = 'original-hash'
+          AND result = '{"score":73}' AND mode = 'SIMULATION' AND language IS NULL) THEN
+          RAISE EXCEPTION 'Legacy match identity or result changed';
+        END IF;
+        INSERT INTO "MatchAnalysis" (id, "inputHash", mode, language, "ownerId", "applicationId", "cvVersionId", "postingRevisionId")
+          VALUES ('new', 'new-hash', 'OFFLINE', 'ar', 'owner', 'application', 'cv', 'posting');
+        BEGIN
+          INSERT INTO "MatchAnalysis" (id, mode) VALUES ('invalid', 'OFFLINE');
+          RAISE EXCEPTION 'Offline result accepted without a language';
+        EXCEPTION WHEN check_violation THEN NULL;
+        END;
+      END $$; ROLLBACK;`,
+    ].join("\n"),
+  });
   compose("exec", "-T", "core", "node", "-e", `
     const assert = require("node:assert/strict");
     delete process.env.PUBLIC_ORIGIN;

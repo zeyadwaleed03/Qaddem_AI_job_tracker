@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderCircle, Plus, RotateCcw, Save } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import type { ApplicationDetail, ApplicationInput, ApplicationUpdate } from "@qaddem/contracts";
 import { Button } from "@/components/ui/button";
@@ -38,9 +38,10 @@ type ApplicationFormProps = {
   onSubmit: (payload: ApplicationInput | ApplicationUpdate) => void;
   onEdit?: () => void;
   onReset?: () => void;
+  renderActions?: (dirty: boolean) => ReactNode;
 };
 
-export function ApplicationForm({ initial, busy, onSubmit, onEdit, onReset }: ApplicationFormProps) {
+export function ApplicationForm({ initial, busy, onSubmit, onEdit, onReset, renderActions }: ApplicationFormProps) {
   const t = useTranslations("applications");
   const initialValues = toFormValues(initial);
   const [values, setValues] = useState<ApplicationFormValues>(initialValues);
@@ -160,5 +161,6 @@ export function ApplicationForm({ initial, busy, onSubmit, onEdit, onReset }: Ap
         <RotateCcw aria-hidden="true" />{t("reset")}
       </Button>}
     </div>
+    {renderActions?.(dirty)}
   </form>;
 }

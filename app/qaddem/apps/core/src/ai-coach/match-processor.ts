@@ -2,11 +2,16 @@ import { Injectable } from "@nestjs/common";
 import { matchResultSchema, type MatchResult } from "@qaddem/contracts";
 import { Database } from "../database";
 import type { Job } from "../generated/prisma/client";
-import { CoachClient, matchInputHash } from "./coach-client";
+import { KeywordCoachClient, MatchProcessingError, matchEngine, matchInputHash } from "./coach-client";
+import { OfflineCoachClient } from "./offline-coach-client";
 
 @Injectable()
 export class MatchProcessor {
-  constructor(private readonly db: Database, private readonly coach: CoachClient) {}
+  constructor(
+    private readonly db: Database,
+    private readonly keywords: KeywordCoachClient,
+    private readonly offline: OfflineCoachClient,
+  ) {}
 
   async process(job: Job): Promise<MatchResult> {
     if (job.kind !== "MATCH_ANALYSIS" || !job.matchAnalysisId) {
@@ -22,13 +27,15 @@ export class MatchProcessor {
       },
       select: {
         cvVersionId: true,
+        mode: true,
+        language: true,
         model: true,
         promptVersion: true,
         inputHash: true,
         postingRevision: { select: { text: true } },
       },
     });
-    if (!match) throw new Error("Match input not found.");
+    if (!match) throw new MatchProcessingError("INPUT_UNAVAILABLE");
 
     const extraction = await this.db.job.findFirst({
       where: {
@@ -42,15 +49,21 @@ export class MatchProcessor {
       },
       select: { extractedText: true },
     });
-    if (!extraction?.extractedText) throw new Error("CV text is unavailable.");
+    if (!extraction?.extractedText) throw new MatchProcessingError("INPUT_UNAVAILABLE");
     const inputHash = matchInputHash(
-      extraction.extractedText, match.postingRevision.text, match.model, match.promptVersion,
+      extraction.extractedText, match.postingRevision.text, match.model, match.promptVersion, match.mode, match.language,
     );
-    if (inputHash !== match.inputHash) throw new Error("Match input changed.");
+    if (inputHash !== match.inputHash) throw new MatchProcessingError("INPUT_UNAVAILABLE");
+    const engine = matchEngine(match.mode);
+    if (match.mode === "OFFLINE" && (engine.model !== match.model || engine.promptVersion !== match.promptVersion)) {
+      throw new MatchProcessingError("INPUT_UNAVAILABLE");
+    }
 
-    return matchResultSchema.parse(await this.coach.analyze({
+    const client = match.mode === "OFFLINE" ? this.offline : this.keywords;
+    return matchResultSchema.parse(await client.analyze({
       cvText: extraction.extractedText,
       postingText: match.postingRevision.text,
+      language: match.language ?? undefined,
     }));
   }
 }

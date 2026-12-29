@@ -22,7 +22,7 @@ async function verify() {
   }
   const db = new Database();
   try {
-    for (const path of ["auth/me", "auth/onboarding", "applications", "documents", "ai-coach/matches", "discovery", "notifications", "jobs"]) {
+    for (const path of ["auth/me", "auth/onboarding", "applications", "documents", "ai-coach/matches", "ai-coach/availability", "discovery", "notifications", "jobs"]) {
       assert.equal((await call("/" + path)).status, 401);
     }
     const invalidOrigin = await post("/auth/login", { email, password }, undefined, "http://other.test");
@@ -206,7 +206,7 @@ async function verify() {
       await new Promise(resolve => setTimeout(resolve, 250));
     }
     assert.equal(jobs.length, 2);
-    assert.ok(jobs.every(job => job.status === "SUCCEEDED" && job.attempts === 1 && job.failure === null));
+    assert.ok(jobs.every(job => job.status === "SUCCEEDED" && job.attempts === 1 && job.failure === null), JSON.stringify(jobs));
     assert.deepEqual(new Set(jobs.map(job => job.documentVersionId)), new Set([reservation.version.id, next.version.id]));
     assert.equal((await call("/jobs/" + jobs[0].id + "/retry", { method: "POST", headers: scope })).status, 409);
     assert.equal((await call("/jobs/" + randomUUID() + "/retry", { method: "POST", headers: scope })).status, 404);
@@ -312,7 +312,8 @@ async function verify() {
     assert.equal(match.promptVersion, "match-v1");
     assert.ok(["QUEUED", "RUNNING", "SUCCEEDED"].includes(match.status));
     const { AiCoachService } = require("./apps/core/dist/ai-coach/ai-coach.service.js");
-    const coach = new AiCoachService(db);
+    const { OfflineCoachClient } = require("./apps/core/dist/ai-coach/offline-coach-client.js");
+    const coach = new AiCoachService(db, new OfflineCoachClient());
     assert.deepEqual(await coach.list(foreign.ownerId, appForCv.id), []);
     await assert.rejects(coach.get(foreign.ownerId, match.id), error => error.status === 404);
     await assert.rejects(coach.retry(foreign.ownerId, match.id), error => error.status === 404);
@@ -374,6 +375,50 @@ async function verify() {
     assert.equal(rawJobs.length, 2);
     assert.ok(rawJobs.every(job => typeof job.documentVersionId === "string"));
     console.log("AI coach fake match queue, reuse, revision and CV history, retry states, validation and ownership verified.");
+
+    // Deleting another revision preserves the exact revision displayed on saved matches.
+    const revisionFixture = await (await documentRequest("", "POST", {
+      title: "Revision identity fixture", filename: "removed.pdf", size: pdf.length,
+    })).json();
+    const addFixtureVersion = async () => {
+      const response = await documentRequest("/" + revisionFixture.documentId + "/versions", "POST", {
+        filename: "version.pdf", size: pdf.length,
+      });
+      assert.equal(response.status, 201);
+      return response.json();
+    };
+    const removeVersion = id => documentRequest("/versions/" + id, "DELETE");
+    const [r2, r3] = (await Promise.all([addFixtureVersion(), addFixtureVersion()]))
+      .sort((a, b) => a.version.revision - b.version.revision);
+    assert.deepEqual([r2.version.revision, r3.version.revision], [2, 3]);
+    assert.equal((await uploadPdf(r2.url, pdf)).status, 200);
+    for (let attempt = 0; attempt < 40; attempt++) {
+      if ((await documentRequest("/versions/" + r2.version.id + "/text")).status === 200) break;
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    const r2MatchResponse = await matchRequest("", "POST", { applicationId: appForCv.id, cvVersionId: r2.version.id });
+    assert.equal(r2MatchResponse.status, 201);
+    const { match: r2Match } = await r2MatchResponse.json();
+    await waitForMatch(r2Match.id);
+    assert.equal((await removeVersion(foreignVersion.id)).status, 404);
+    // Simulate a blob left behind by a pending upload transaction that did not commit.
+    const { LocalObjectStorage } = require("./apps/core/dist/documents/local-object-storage.js");
+    const storage = new LocalObjectStorage();
+    await storage.put(revisionFixture.version.id, pdf);
+    const deletes = await Promise.all([removeVersion(revisionFixture.version.id), removeVersion(revisionFixture.version.id)]);
+    assert.deepEqual(deletes.map(response => response.status).sort(), [204, 404]);
+    await assert.rejects(storage.get(revisionFixture.version.id), error => error.code === "ENOENT");
+    assert.equal((await removeVersion(r3.version.id)).status, 204);
+    const r4 = await addFixtureVersion();
+    assert.equal(r4.version.revision, 4);
+    const retainedMatch = await (await matchRequest("/" + r2Match.id)).json();
+    assert.equal(retainedMatch.cvVersionId, r2.version.id);
+    assert.equal(retainedMatch.cvVersionRevision, 2);
+    await assert.rejects(db.$executeRaw`UPDATE "DocumentVersion" SET "revision" = 99 WHERE "id" = ${r2.version.id}::uuid`);
+    assert.equal((await removeVersion(r2.version.id)).status, 204);
+    assert.equal((await matchRequest("/" + r2Match.id)).status, 404);
+    assert.equal((await removeVersion(r4.version.id)).status, 204);
+    console.log("CV revision identities, concurrent deletion, blob cleanup and match cascade verified.");
 
     await db.document.delete({ where: { id: pendingCv.documentId } });
     await db.document.delete({ where: { id: unreadyDoc.id } });

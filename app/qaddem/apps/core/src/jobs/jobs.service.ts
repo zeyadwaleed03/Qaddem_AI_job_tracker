@@ -1,12 +1,13 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
-import type { DocumentJob, MatchResult } from "@qaddem/contracts";
+import type { DocumentJob, MatchFailure, MatchResult } from "@qaddem/contracts";
 import type { PdfTextResult } from "../documents/pdf-text";
 import { Database } from "../database";
-import type { Job, Prisma } from "../generated/prisma/client";
+import type { Job, JobKind, Prisma } from "../generated/prisma/client";
 
 const maxAttempts = 3;
 const leaseSeconds = 30;
+const matchLeaseSeconds = 90;
 
 function serialize(job: Pick<Job, "id" | "status" | "attempts" | "failure" | "extractionStatus"> & { documentVersionId: string }): DocumentJob {
   return {
@@ -54,10 +55,10 @@ export class JobsService {
     throw new ConflictException("Only failed jobs can be retried.");
   }
 
-  async claim(): Promise<Job | undefined> {
+  async claim(kind?: JobKind): Promise<Job | undefined> {
     // Exhausted claims must become visible for review even when the previous process died.
     await this.db.job.updateMany({
-      where: { status: "RUNNING", attempts: maxAttempts, leaseExpiresAt: { lte: new Date() } },
+      where: { kind, status: "RUNNING", attempts: maxAttempts, leaseExpiresAt: { lte: new Date() } },
       data: { status: "FAILED", failure: "LEASE_EXPIRED", leaseToken: null, leaseExpiresAt: null },
     });
     const token = randomUUID();
@@ -65,13 +66,17 @@ export class JobsService {
       WITH candidate AS (
         SELECT "id" FROM "Job"
         WHERE "attempts" < ${maxAttempts}
+          AND (${kind ?? null}::"JobKind" IS NULL OR "kind" = ${kind ?? null}::"JobKind")
           AND (("status" = 'QUEUED' AND "availableAt" <= CURRENT_TIMESTAMP)
             OR ("status" = 'RUNNING' AND "leaseExpiresAt" <= CURRENT_TIMESTAMP))
         ORDER BY "availableAt", "id" LIMIT 1 FOR UPDATE SKIP LOCKED
       )
       UPDATE "Job" j SET "status" = 'RUNNING', "attempts" = j."attempts" + 1,
         "leaseToken" = ${token}::uuid,
-        "leaseExpiresAt" = CURRENT_TIMESTAMP + ${leaseSeconds} * INTERVAL '1 second',
+        "leaseExpiresAt" = CURRENT_TIMESTAMP
+          + CASE WHEN j."kind" = 'MATCH_ANALYSIS'
+              THEN ${matchLeaseSeconds}::int ELSE ${leaseSeconds}::int
+            END * INTERVAL '1 second',
         "failure" = NULL
       FROM candidate WHERE j."id" = candidate."id" RETURNING j.*
     `;
@@ -106,13 +111,14 @@ export class JobsService {
     });
   }
 
-  async fail(job: Job) {
+  async fail(job: Job, failure: MatchFailure = "PROCESSING_FAILED") {
+    const shouldRetryAutomatically = failure === "PROCESSING_FAILED" && job.attempts < maxAttempts;
     return this.db.job.updateMany({
       where: this.activeClaim(job),
       data: {
-        status: job.attempts >= maxAttempts ? "FAILED" : "QUEUED",
+        status: shouldRetryAutomatically ? "QUEUED" : "FAILED",
         availableAt: new Date(Date.now() + 1000 * 2 ** job.attempts),
-        leaseToken: null, leaseExpiresAt: null, failure: "PROCESSING_FAILED",
+        leaseToken: null, leaseExpiresAt: null, failure,
       },
     });
   }

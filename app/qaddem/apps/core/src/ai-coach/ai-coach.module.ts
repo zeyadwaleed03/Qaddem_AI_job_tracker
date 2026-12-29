@@ -2,10 +2,16 @@ import { Body, Controller, Get, HttpCode, Module, Param, ParseUUIDPipe, Post, Qu
 import type { RequestContext } from "../auth/session";
 import { AiCoachService } from "./ai-coach.service";
 import { ListMatchesQueryDto, RequestMatchDto } from "./dto/match.dto";
+import { OfflineCoachClient } from "./offline-coach-client";
 
 @Controller("ai-coach")
 class AiCoachController {
-  constructor(private readonly coach: AiCoachService) {}
+  constructor(private readonly coach: AiCoachService, private readonly offline: OfflineCoachClient) {}
+
+  @Get("availability")
+  availability() {
+    return this.offline.availability();
+  }
 
   @Get("matches")
   list(@Req() request: RequestContext, @Query() query: ListMatchesQueryDto) {
@@ -35,5 +41,5 @@ class AiCoachController {
   }
 }
 
-@Module({ controllers: [AiCoachController], providers: [AiCoachService] })
+@Module({ controllers: [AiCoachController], providers: [AiCoachService, OfflineCoachClient], exports: [OfflineCoachClient] })
 export class AiCoachModule {}

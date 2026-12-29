@@ -121,6 +121,7 @@ model Document {
   ownerId   String            @db.Uuid
   title     String
   createdAt DateTime          @default(now())
+  nextRevision Int              @default(2)
   versions  DocumentVersion[]
 
   @@index([ownerId])
@@ -185,12 +186,25 @@ model Job {
   @@index([ownerId])
 }
 
+enum MatchMode {
+  SIMULATION
+  KEYWORDS
+  OFFLINE
+}
+
+enum MatchLanguage {
+  en
+  ar
+}
+
 model MatchAnalysis {
   id                String          @id @default(uuid()) @db.Uuid
   ownerId           String          @db.Uuid
   applicationId     String          @db.Uuid
   cvVersionId       String          @db.Uuid
   postingRevisionId String          @db.Uuid
+  mode              MatchMode       @default(SIMULATION)
+  language          MatchLanguage?
   model             String
   promptVersion     String
   inputHash         String
@@ -203,6 +217,6 @@ model MatchAnalysis {
   postingRevision   PostingRevision @relation(fields: [postingRevisionId], references: [id], onDelete: Cascade)
   job               Job?
 
-  @@unique([ownerId, applicationId, cvVersionId, postingRevisionId])
+  @@unique([ownerId, applicationId, cvVersionId, postingRevisionId, inputHash], map: "MatchAnalysis_input_identity_key")
   @@index([ownerId, applicationId, createdAt])
 }

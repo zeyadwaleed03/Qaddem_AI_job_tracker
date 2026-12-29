@@ -1,14 +1,17 @@
-import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { matchResultSchema, type MatchAnalysis, type MatchRequestInput } from "@qaddem/contracts";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { matchFailureSchema, matchRequestInputSchema, matchResultSchema, type MatchAnalysis, type MatchRequestInput } from "@qaddem/contracts";
 import { Database } from "../database";
 import type { Prisma } from "../generated/prisma/client";
-import { matchInputHash, matchModel, matchPromptVersion } from "./coach-client";
+import { isMatchRetryable, matchEngine, matchInputHash } from "./coach-client";
+import { OfflineCoachClient } from "./offline-coach-client";
 
 const matchSelect = {
   id: true,
   applicationId: true,
   cvVersionId: true,
   postingRevisionId: true,
+  mode: true,
+  language: true,
   model: true,
   promptVersion: true,
   createdAt: true,
@@ -23,6 +26,11 @@ type MatchRow = Prisma.MatchAnalysisGetPayload<{ select: typeof matchSelect }>;
 
 function serialize(row: MatchRow): MatchAnalysis {
   if (!row.job) throw new Error("Match job is missing.");
+  const failure = row.job.failure ? matchFailureSchema.safeParse(row.job.failure).data ?? "PROCESSING_FAILED" : null;
+  const result = row.result === null ? null : matchResultSchema.parse(row.result);
+  // Prisma can load the match and its job on opposite sides of the completion commit.
+  // Keep the client polling until the result and completed status are both visible.
+  const status = row.job.status === "SUCCEEDED" && result === null ? "RUNNING" : row.job.status;
   return {
     id: row.id,
     applicationId: row.applicationId,
@@ -30,12 +38,15 @@ function serialize(row: MatchRow): MatchAnalysis {
     cvVersionRevision: row.cvVersion.revision,
     postingRevisionId: row.postingRevisionId,
     postingRevision: row.postingRevision.revision,
-    status: row.job.status,
+    status,
     attempts: row.job.attempts,
-    failure: row.job.failure === "LEASE_EXPIRED" ? "LEASE_EXPIRED" : row.job.failure ? "PROCESSING_FAILED" : null,
+    failure,
+    retryable: row.job.status === "FAILED" && isMatchRetryable(failure),
+    mode: row.mode,
+    language: row.language,
     model: row.model,
     promptVersion: row.promptVersion,
-    result: row.result === null ? null : matchResultSchema.parse(row.result),
+    result,
     createdAt: row.createdAt.toISOString(),
     completedAt: row.completedAt?.toISOString() ?? null,
   };
@@ -43,9 +54,15 @@ function serialize(row: MatchRow): MatchAnalysis {
 
 @Injectable()
 export class AiCoachService {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: Database, private readonly offline: OfflineCoachClient) {}
 
   async request(ownerId: string, input: MatchRequestInput): Promise<{ match: MatchAnalysis; reused: boolean; created: boolean }> {
+    if (!matchRequestInputSchema.safeParse(input).success) {
+      throw new BadRequestException("A match mode requires an exact posting revision and language.");
+    }
+    const mode = input.mode ?? "SIMULATION";
+    const language = input.language ?? null;
+    const { model, promptVersion } = matchEngine(mode);
     return this.db.$transaction(async tx => {
       const owned = await tx.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "Application"
@@ -94,12 +111,14 @@ export class AiCoachService {
         throw new ConflictException("Add posting text to this application before requesting a match.");
       }
 
+      const inputHash = matchInputHash(extraction.extractedText, revision.text, model, promptVersion, mode, language);
       const existing = await tx.matchAnalysis.findFirst({
         where: {
           ownerId,
           applicationId: input.applicationId,
           cvVersionId: input.cvVersionId,
           postingRevisionId: revision.id,
+          inputHash,
         },
         select: matchSelect,
       });
@@ -112,15 +131,18 @@ export class AiCoachService {
         };
       }
 
+      if (mode === "OFFLINE" && !this.offline.enabled) throw new ConflictException("Offline model is disabled.");
       const row = await tx.matchAnalysis.create({
         data: {
           ownerId,
           applicationId: input.applicationId,
           cvVersionId: input.cvVersionId,
           postingRevisionId: revision.id,
-          model: matchModel,
-          promptVersion: matchPromptVersion,
-          inputHash: matchInputHash(extraction.extractedText, revision.text),
+          mode,
+          language,
+          model,
+          promptVersion,
+          inputHash,
           job: { create: { ownerId, kind: "MATCH_ANALYSIS" } },
         },
         select: matchSelect,
@@ -148,11 +170,14 @@ export class AiCoachService {
     await this.db.$transaction(async tx => {
       const match = await tx.matchAnalysis.findFirst({
         where: { id, ownerId },
-        select: { id: true, job: { select: { id: true, status: true } } },
+        select: { id: true, mode: true, job: { select: { id: true, status: true, failure: true } } },
       });
       if (!match) throw new NotFoundException("Match not found.");
       if (!match.job) throw new Error("Match job is missing.");
       if (match.job.status !== "FAILED") throw new ConflictException("Only failed matches can be retried.");
+      const failure = matchFailureSchema.safeParse(match.job.failure).data ?? null;
+      if (!isMatchRetryable(failure)) throw new ConflictException("This match cannot be retried.");
+      if (match.mode === "OFFLINE" && !this.offline.enabled) throw new ConflictException("Offline model is disabled.");
       const updated = await tx.job.updateMany({
         where: { id: match.job.id, ownerId, kind: "MATCH_ANALYSIS", status: "FAILED" },
         data: {

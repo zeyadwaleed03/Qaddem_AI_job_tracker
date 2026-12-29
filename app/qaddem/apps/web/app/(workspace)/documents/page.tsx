@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { maxPdfBytes } from "@qaddem/contracts";
-import { ApiError, applicationsKey, clearSession, documentsKey, jobsKey } from "../../api";
+import { ApiError, applicationsKey, clearSession, documentsKey, jobsKey, matchesKey } from "../../api";
 import { documentsApi } from "./document-api";
 import { EmptyState } from "@/components/empty-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -82,10 +82,12 @@ export default function Page() {
     mutationFn: documentsApi.deleteVersion,
     onSuccess: async (_, id) => {
       setPreview(current => current === id ? null : current);
+      client.removeQueries({ queryKey: [...documentsKey, "text", id] });
       await Promise.all([
         client.invalidateQueries({ queryKey: documentsKey }),
         client.invalidateQueries({ queryKey: jobsKey }),
         client.invalidateQueries({ queryKey: applicationsKey }),
+        client.resetQueries({ queryKey: matchesKey }),
       ]);
     },
   });

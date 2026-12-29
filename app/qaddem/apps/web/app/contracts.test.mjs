@@ -66,6 +66,10 @@ test("AI match contracts validate bounded scores, evidence and edge metadata", a
   assert.equal(matchRequestInputSchema.safeParse({ ...ids, postingRevisionId: undefined }).success, true);
   assert.equal(matchRequestInputSchema.safeParse({ ...ids, ownerId: ids.applicationId }).success, false);
   assert.equal(matchRequestInputSchema.safeParse({ ...ids, cvVersionId: "invalid" }).success, false);
+  assert.equal(matchRequestInputSchema.safeParse({ ...ids, mode: "OFFLINE" }).success, false);
+  assert.equal(matchRequestInputSchema.safeParse({ ...ids, mode: "OFFLINE", language: "ar", postingRevisionId: undefined }).success, false);
+  assert.equal(matchRequestInputSchema.safeParse({ ...ids, mode: "KEYWORDS", language: "ar" }).success, true);
+  assert.equal(matchRequestInputSchema.safeParse({ ...ids, mode: "SIMULATION", language: "ar" }).success, false);
   const result = {
     score: 72,
     strengths: ["Matches \"postgresql\" in both this CV version and the posting."],
@@ -83,7 +87,7 @@ test("AI match contracts validate bounded scores, evidence and edge metadata", a
   const now = new Date().toISOString();
   const match = {
     id: "00000000-0000-4000-8000-000000000004", ...ids, cvVersionRevision: 1, postingRevision: 2,
-    status: "SUCCEEDED", attempts: 1, failure: null,
+    status: "SUCCEEDED", attempts: 1, failure: null, retryable: false, mode: "SIMULATION", language: null,
     model: "fake-deterministic-coach-v1", promptVersion: "match-v1", result, createdAt: now, completedAt: now,
   };
   assert.equal(matchAnalysisSchema.safeParse(match).success, true);

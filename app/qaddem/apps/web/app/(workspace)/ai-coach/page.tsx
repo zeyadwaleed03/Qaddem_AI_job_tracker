@@ -2,10 +2,11 @@
 
 import { History, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { MatchAnalysis } from "@qaddem/contracts";
+import { applicationSummarySchema, type MatchAnalysis, type MatchRequestInput } from "@qaddem/contracts";
 import { ApiError, applicationsKey, clearSession, documentsKey, jobsKey, matchesKey } from "../../api";
 import { applicationDetailKey, applicationsApi } from "../applications/application-api";
 import { documentsApi } from "../documents/document-api";
@@ -20,21 +21,40 @@ import { NativeSelect } from "@/components/ui/native-select";
 
 export default function Page() {
   const t = useTranslations("aiCoach");
+  return <Suspense fallback={<p role="status">{t("loadingMatches")}</p>}><CoachEntry /></Suspense>;
+}
+
+function CoachEntry() {
+  const params = useSearchParams();
+  const id = applicationSummarySchema.shape.id.safeParse(params.get("application"));
+  const initialApplicationId = id.success ? id.data : "";
+  return <CoachWorkspace key={initialApplicationId} initialApplicationId={initialApplicationId} />;
+}
+
+function CoachWorkspace({ initialApplicationId }: { initialApplicationId: string }) {
+  const t = useTranslations("aiCoach");
   const locale = useLocale();
   const client = useQueryClient();
-  const [applicationId, setApplicationId] = useState("");
-  const [cvVersionId, setCvVersionId] = useState("");
+  const [selectedApplicationId, setApplicationId] = useState(initialApplicationId);
+  const [cvVersionId, setCvVersionId] = useState<string | null>(initialApplicationId ? null : "");
   const [postingRevisionId, setPostingRevisionId] = useState("");
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
   const [requestNotice, setRequestNotice] = useState<{ id: string; reused: boolean } | null>(null);
 
   const applications = useQuery({ queryKey: applicationsKey, queryFn: ({ signal }) => applicationsApi.list(signal) });
+  const applicationId = applications.data?.some(item => item.id === selectedApplicationId) ? selectedApplicationId : "";
+  const unavailableApplication = Boolean(selectedApplicationId && applications.data && !applicationId);
   const detail = useQuery({
     queryKey: applicationDetailKey(applicationId), enabled: applicationId !== "",
     queryFn: ({ signal }) => applicationsApi.detail(applicationId, signal),
   });
   const documents = useQuery({ queryKey: documentsKey, queryFn: ({ signal }) => documentsApi.list(signal) });
   const jobs = useQuery({ queryKey: jobsKey, queryFn: ({ signal }) => documentsApi.jobs(signal), refetchInterval: 2000 });
+  const availability = useQuery({
+    queryKey: [...matchesKey, "availability"],
+    queryFn: ({ signal }) => aiCoachApi.availability(signal),
+    refetchInterval: 10_000,
+  });
   const matches = useQuery({
     queryKey: [...matchesKey, applicationId || "all"],
     queryFn: ({ signal }) => aiCoachApi.list(applicationId || undefined, signal),
@@ -57,7 +77,8 @@ export default function Page() {
     onSuccess: async () => { await client.invalidateQueries({ queryKey: matchesKey }); },
   });
 
-  const failure = applications.error ?? detail.error ?? documents.error ?? jobs.error ?? matches.error ?? requestMatch.error ?? retryMatch.error;
+  const failure = applications.error ?? detail.error ?? documents.error ?? jobs.error ?? matches.error ??
+    requestMatch.error ?? retryMatch.error ?? availability.error;
   useEffect(() => {
     if (failure instanceof ApiError && failure.status === 401) void clearSession(client);
   }, [client, failure]);
@@ -67,7 +88,8 @@ export default function Page() {
   const cvOptions = (documents.data ?? []).flatMap(document => document.versions
     .filter(version => version.status === "STORED" && jobsByVersion.get(version.id)?.extractionStatus === "READY")
     .map(version => ({ id: version.id, documentTitle: document.title, revision: version.revision })));
-  const effectiveCvVersionId = cvOptions.some(option => option.id === cvVersionId) ? cvVersionId : "";
+  const preferredCvId = cvVersionId ?? detail.data?.cvVersionId;
+  const effectiveCvVersionId = preferredCvId && cvOptions.some(option => option.id === preferredCvId) ? preferredCvId : "";
   const revisions = detail.data?.postingRevisions ?? [];
   const effectiveRevisionId = revisions.some(revision => revision.id === postingRevisionId)
     ? postingRevisionId
@@ -76,10 +98,13 @@ export default function Page() {
   const selectedApplication = selectedMatch
     ? applications.data?.find(application => application.id === selectedMatch.applicationId)
     : undefined;
-  const canSubmit = Boolean(applicationId && effectiveCvVersionId && effectiveRevisionId && !requestMatch.isPending);
+  const canSubmit = Boolean(applicationId && effectiveCvVersionId && effectiveRevisionId && !requestMatch.isPending && !retryMatch.isPending);
+  const offlineReady = availability.data?.offline === "READY" && !availability.isError;
+  const language = locale === "ar" ? "ar" : "en";
 
   function selectApplication(value: string) {
     setApplicationId(value);
+    setCvVersionId("");
     setPostingRevisionId("");
     setSelectedMatchId(null);
     setRequestNotice(null);
@@ -88,7 +113,22 @@ export default function Page() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!applicationId || !effectiveCvVersionId || !effectiveRevisionId) return;
-    requestMatch.mutate({ applicationId, cvVersionId: effectiveCvVersionId, postingRevisionId: effectiveRevisionId });
+    if (!canSubmit || availability.isPending) return;
+    requestMatch.mutate({
+      applicationId, cvVersionId: effectiveCvVersionId, postingRevisionId: effectiveRevisionId,
+      mode: offlineReady ? "OFFLINE" : "KEYWORDS", language,
+    });
+  }
+
+  function compareKeywords(match: MatchAnalysis) {
+    const input: MatchRequestInput = {
+      applicationId: match.applicationId,
+      cvVersionId: match.cvVersionId,
+      postingRevisionId: match.postingRevisionId,
+      mode: "KEYWORDS",
+      language,
+    };
+    requestMatch.mutate(input);
   }
 
   function historyItem(match: MatchAnalysis) {
@@ -103,9 +143,12 @@ export default function Page() {
           {t("cvRevision", { number: match.cvVersionRevision })} · {t("postingRevision", { number: match.postingRevision })} · {date(match.createdAt)}
         </span>
       </span>
-      <Badge variant={match.status === "FAILED" ? "destructive" : match.status === "SUCCEEDED" ? "secondary" : "outline"}>
-        {t(`status.${match.status}`)}
-      </Badge>
+      <span className="flex flex-wrap gap-1">
+        <Badge variant="outline">{t(`mode.${match.mode}`)}</Badge>
+        <Badge variant={match.status === "FAILED" ? "destructive" : match.status === "SUCCEEDED" ? "secondary" : "outline"}>
+          {t(`status.${match.status}`)}
+        </Badge>
+      </span>
     </Button>;
   }
 
@@ -113,7 +156,6 @@ export default function Page() {
     <header className="grid gap-2">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="m-0">{t("title")}</h2>
-        <Badge variant="secondary">{t("fakeBadge")}</Badge>
       </div>
       <p className="m-0 max-w-3xl text-muted">{t("description")}</p>
     </header>
@@ -155,15 +197,24 @@ export default function Page() {
         <span>{t("noApplications")}</span>
         <Button asChild variant="outline" size="sm"><Link href="/applications">{t("openApplications")}</Link></Button>
       </div>}
-      {applicationId && detail.data && !revisions.length && <p className="m-0 text-sm text-muted">{t("noPostingText")}</p>}
+      {unavailableApplication && <p role="status" className="m-0 text-sm text-muted">{t("applicationUnavailable")}</p>}
+      {applicationId && detail.data && !revisions.length && <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
+        <span>{t("noPostingText")}</span>
+        <Button asChild variant="outline" size="sm"><Link href="/applications">{t("openApplications")}</Link></Button>
+      </div>}
       {documents.data && !documents.isPending && !jobs.isPending && !cvOptions.length && <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
         <span>{t("noReadyCv")}</span>
         <Button asChild variant="outline" size="sm"><Link href="/documents">{t("openDocuments")}</Link></Button>
       </div>}
 
-      <div>
-        <Button type="submit" disabled={!canSubmit}>
-          <Sparkles aria-hidden="true" />{requestMatch.isPending ? t("requesting") : t("requestMatch")}
+      <div className="grid justify-items-start gap-2">
+        <p role="status" className="m-0 text-sm text-muted">
+          {t(`availability.${availability.isPending ? "CHECKING" : availability.isError ? "UNAVAILABLE" : availability.data.offline}`)}
+        </p>
+        {offlineReady && <p id="offline-input-limit" className="m-0 text-xs text-muted">{t("scopeNote")}</p>}
+        <Button type="submit" disabled={!canSubmit || availability.isPending}
+          aria-describedby={offlineReady ? "offline-input-limit" : undefined}>
+          <Sparkles aria-hidden="true" />{requestMatch.isPending ? t("requesting") : offlineReady ? t("runOffline") : t("compareKeywords")}
         </Button>
       </div>
     </form>
@@ -180,9 +231,12 @@ export default function Page() {
         application={selectedApplication}
         reused={requestNotice?.id === selectedMatch.id && requestNotice.reused}
         retrying={retryMatch.isPending}
+        retryAvailable={selectedMatch.retryable && (selectedMatch.mode !== "OFFLINE" || offlineReady)}
+        comparing={requestMatch.isPending}
+        onCompareKeywords={selectedMatch.mode === "OFFLINE" && selectedMatch.failure !== "INPUT_UNAVAILABLE"
+          ? () => compareKeywords(selectedMatch) : undefined}
         onRetry={() => retryMatch.mutate(selectedMatch.id)} />}
     </section>
 
-    <p className="m-0 text-xs text-muted">{t("scopeNote")}</p>
   </section>;
 }

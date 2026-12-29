@@ -1,6 +1,7 @@
 "use client";
 
-import { BriefcaseBusiness, CircleAlert, Columns3, List, LoaderCircle, MessageSquarePlus, Plus, Search, Trash2, X } from "lucide-react";
+import { BriefcaseBusiness, CircleAlert, Columns3, List, LoaderCircle, MessageSquarePlus, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -8,7 +9,7 @@ import {
   applicationInputSchema, applicationStageSchema, applicationUpdateSchema,
   type ApplicationDetail, type ApplicationInput, type ApplicationStage, type ApplicationSummary, type ApplicationUpdate,
 } from "@qaddem/contracts";
-import { ApiError, applicationsKey, clearSession, documentsKey } from "../../api";
+import { ApiError, applicationsKey, clearSession, documentsKey, matchesKey } from "../../api";
 import { applicationDetailKey, applicationsApi } from "./application-api";
 import { applicationErrorMessage } from "./application-errors";
 import { ApplicationForm } from "./application-form";
@@ -156,6 +157,7 @@ export default function Page() {
       client.removeQueries({ queryKey: applicationDetailKey(id) });
       notify(t("deleted"));
       void client.invalidateQueries({ queryKey: applicationsKey });
+      void client.resetQueries({ queryKey: matchesKey });
     },
     onError: handleMutationError,
   });
@@ -357,6 +359,20 @@ export default function Page() {
               onEdit={() => saveMutation.reset()}
               onReset={() => saveMutation.reset()}
               onSubmit={input => saveMutation.mutate({ id: detail.data.id, input: applicationUpdateSchema.parse(input) })}
+              renderActions={dirty => <div className="grid justify-items-start gap-1">
+                {dirty || note.trim() || saveMutation.isPending || cvMutation.isPending || addNoteMutation.isPending
+                  ? <Button type="button" variant="outline" disabled aria-describedby={dirty || note.trim() ? "compare-cv-unavailable" : undefined}>
+                    <Sparkles aria-hidden="true" />{t("compareCv")}
+                  </Button>
+                  : <Button asChild variant="outline">
+                    <Link href={`/ai-coach?application=${encodeURIComponent(detail.data.id)}`}>
+                      <Sparkles aria-hidden="true" />{t("compareCv")}
+                    </Link>
+                  </Button>}
+                {(dirty || note.trim() !== "") && <p id="compare-cv-unavailable" className="m-0 text-xs text-muted">
+                  {t("compareCvSaveFirst")}
+                </p>}
+              </div>}
             />
 
             <div className="grid gap-1">

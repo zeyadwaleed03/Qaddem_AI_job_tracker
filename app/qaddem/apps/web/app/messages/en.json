@@ -122,6 +122,8 @@
   "notFoundDescription": "This page is unavailable or the address is incorrect.",
   "backHome": "Return to Qaddem",
   "applications": {
+    "compareCv": "Compare CV",
+    "compareCvSaveFirst": "Save or clear your edits before opening AI Coach.",
     "title": "Applications",
     "new": "New application",
     "cancel": "Cancel",
@@ -227,7 +229,7 @@
     "pending": "Upload pending",
     "download": "Download PDF",
     "deleteVersion": "Delete version",
-    "deleteConfirm": "Delete this CV version? This cannot be undone.",
+    "deleteConfirm": "Delete this CV version, its extracted text and saved matches? It will also be detached from applications. This cannot be undone.",
     "cancel": "Cancel",
     "retryFile": "Select the original PDF again",
     "retry": "Retry upload",
@@ -254,11 +256,11 @@
   },
   "aiCoach": {
     "title": "AI coach",
-    "fakeBadge": "Local fake match",
-    "description": "Compare a specific CV version with a posting revision. This match runs locally with a deterministic fake coach and makes no external request.",
+    "description": "Compare a CV version with a saved posting. The CV and posting text stay on this machine.",
     "error": "Unable to complete the match request. Check your selections and try again.",
     "application": "Application",
     "chooseApplication": "Choose an application",
+    "applicationUnavailable": "This application is unavailable. Choose another application.",
     "cvVersion": "CV version",
     "chooseCv": "Choose a text-ready version",
     "postingRevisionLabel": "Posting revision",
@@ -268,8 +270,17 @@
     "noPostingText": "Add posting text to this application before requesting a match.",
     "noReadyCv": "No text-ready CV version yet. Upload a text-based PDF and wait for text extraction.",
     "openDocuments": "Open Documents",
-    "requestMatch": "Request match",
+    "runOffline": "Run offline match",
+    "compareKeywords": "Compare keywords",
     "requesting": "Requesting match…",
+    "availability": {
+      "CHECKING": "Checking the offline model…",
+      "READY": "Offline AI is ready.",
+      "DISABLED": "Offline AI is turned off. You can compare keywords locally.",
+      "UNAVAILABLE": "Offline AI is unavailable. You can compare keywords locally."
+    },
+    "mode": { "SIMULATION": "Simulation", "KEYWORDS": "Keyword comparison", "OFFLINE": "Offline AI" },
+    "language": { "en": "English", "ar": "Arabic" },
     "historyTitle": "Match history",
     "historyFiltered": "Filtered by the selected application",
     "loadingMatches": "Loading matches…",
@@ -292,13 +303,19 @@
       "RUNNING": "Analyzing the CV version against the posting revision…"
     },
     "failure": {
-      "PROCESSING_FAILED": "Match processing failed after the bounded attempts.",
-      "LEASE_EXPIRED": "The processing lease expired before the match completed."
+      "PROCESSING_FAILED": "The match could not be completed.",
+      "LEASE_EXPIRED": "The match was interrupted before it finished.",
+      "MODEL_UNAVAILABLE": "The offline model is unavailable.",
+      "MODEL_TIMEOUT": "The offline model took too long to respond.",
+      "INVALID_RESULT": "The model did not return a result with usable evidence.",
+      "INPUT_UNAVAILABLE": "The original CV version or posting revision is unavailable. Choose inputs to start a new match."
     },
     "attempts": "Attempts: {count}",
     "retryMatch": "Retry match",
     "strengths": "Strengths",
     "gaps": "Gaps and missing skills",
+    "sharedKeywords": "Shared keywords",
+    "missingKeywords": "Posting keywords absent from the CV",
     "keywords": "Keywords",
     "evidence": "Evidence from the text",
     "noStrengths": "No direct textual overlap was found in this CV version.",
@@ -312,6 +329,6 @@
     "model": "Model",
     "prompt": "Prompt version",
     "completed": "Completed",
-    "scopeNote": "This fake match is fully local: CV and posting text are not sent to an external provider."
+    "scopeNote": "Offline AI selects requirements from the posting. Qaddem checks for exact phrases in up to 3,200 characters from each text."
   }
 }
