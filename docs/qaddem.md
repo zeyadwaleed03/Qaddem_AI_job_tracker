@@ -4,6 +4,8 @@ Qaddem comes from the Arabic **قدّم**, meaning “apply” in the context of
 
 The [release plan](RELEASES.md) sets scope and sprint order. The [architecture decision](adr/0002-qaddem.md) defines service ownership. The [VM stack](../vm-track/compose/docker-compose.yaml) continues to use the published tutorial image.
 
+The [local workspace](../app/qaddem/README.md) already supports tracked applications and private PDF versions with English and Arabic text extraction. See the [roadmap review](ROADMAP.md#open-qaddem-pull-requests) for offline matching and signup and recovery work in review. The workflows below describe the product across releases.
+
 ## v1 — Private tracker on Compose
 
 Apply the [zero-spend policy](FREE_ONLY.md). Use a free hosted model with enforced no-overage limits or a local model. Keep deterministic keyword fallback separate from AI results.

@@ -24,6 +24,8 @@ Apply the [zero-spend policy](FREE_ONLY.md) to every sprint. The release environ
 
 The first eight sprints give **16 weeks and 128–160 hours** from kickoff. This is a target for a solo developer. Re-estimate after Sprint 2 and at each demo. Reserve roughly four hours per sprint for tests, documentation and unexpected work. If scope slips, defer polish or extend the schedule. Keep access control, recovery and consent as release gates.
 
+The [roadmap review](ROADMAP.md#open-qaddem-pull-requests) records local evidence for the offline coach and PB1 while the PRs are under review. The offline route uses the local-inference option in Sprint 6. PB1 remains outside the private v1 release sequence.
+
 ## Sprint plan
 
 | Sprint | Roadmap tasks | Build and demonstrate |
@@ -58,4 +60,4 @@ The first eight sprints give **16 weeks and 128–160 hours** from kickoff. This
 
 ## Decisions needed before live testing
 
-Configure and smoke-test a Google OAuth client and callback, free model or local runtime, PDF size limit, backup retention and recovery targets. Only if the AWS checks pass, confirm account, region, hostname, DNS control, instance sizing, SSH /32, isolated state and expected cost. Before v1.1 choose a dedicated mailbox, delivery provider and notification settings. Keep secret values outside the repository.
+The owner confirmed private Google sign-in. Validate Google OAuth again on the release origin. The local PDF upload limit is 5 MiB. Verify the local model in the full M3 demo and settle backup retention and recovery targets. Only if the AWS checks pass, confirm account, region, hostname, DNS control, instance sizing, SSH /32, isolated state and expected cost. Before v1.1 choose a dedicated mailbox, delivery provider and notification settings. Keep secret values outside the repository.

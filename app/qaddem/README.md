@@ -1,6 +1,8 @@
 # Qaddem local workspace
 
-The local workspace includes a Next.js landing page, NestJS core, PostgreSQL 17 and Prisma 7. This local Compose project is separate from the Express VM. Use synthetic data only in this workspace; backup, deletion and restore checks are still scheduled road-map tasks.
+Qaddem runs a Next.js frontend, NestJS core, PostgreSQL 17 and Prisma 7 in a local Compose project separate from the Express VM. The private workspace supports password and configured Google sign-in, the application board and list, versioned CV PDFs with English and Arabic text previews, and opt-in offline AI coaching with a keyword comparison fallback. Keep data synthetic through the recovery and privacy release checks.
+
+See the [roadmap review](../../docs/ROADMAP.md#open-qaddem-pull-requests) for offline CV matching and public-account rehearsal on their respective PR branches.
 
 ## Start and verify
 
@@ -10,7 +12,7 @@ From the repository root, with Docker Engine and Compose installed, run
 docker compose -f app/qaddem/docker-compose.dev.yaml up --build --wait
 ```
 
-Open [Qaddem](http://localhost:3000). The home route directs you to `/login` or `/dashboard` according to your session. The private workspace includes `/applications`, `/documents`, `/ai-coach`, `/discovery`, `/notifications` and `/settings`. Only the web container publishes a port, bound to IPv4 loopback. The web server routes [core health](http://localhost:3000/api/healthz) to core:3001 over the project network. [Web health](http://localhost:3000/healthz) is independent. Each probe returns its service name and an ok status.
+Open [Qaddem](http://localhost:3000). The home route sends signed-out users to `/login` and signed-in users to `/applications`. The **More** menu opens the dashboard and feature pages. AI Coach supports offline and keyword comparisons, while Discovery and Notifications remain previews. Only the web container publishes a port, bound to IPv4 loopback. The web server routes [core health](http://localhost:3000/api/healthz) to core:3001 over the project network. [Web health](http://localhost:3000/healthz) is independent.
 
 Run the integration tests with Node.js 22 from the workspace directory, then stop the stack when finished.
 
@@ -31,13 +33,15 @@ Provision the single owner from a terminal in app/qaddem/ after startup. The com
 python3 -c 'import getpass,json; print(json.dumps({"email":getpass.getpass("Owner email: "), "password":getpass.getpass("Password: ")}))' | docker compose -f docker-compose.dev.yaml exec -T core node apps/core/dist/auth/provision.js
 ```
 
-Sign in at http://localhost:3000. This is the default expected origin. If you previously set PUBLIC_ORIGIN to another address, unset it or update it to http://localhost:3000 before starting Compose. The protected workspace provides real Applications, Documents and AI coach workflows; discovery and notifications remain planned previews. Sessions expire after eight hours and logout revokes the current session. Login allows five attempts per minute across the single local core process. This limiter resets on restart. For a hosted deployment, configure PUBLIC_ORIGIN to the HTTPS origin and enforce an appropriate shared or edge rate limit before public exposure.
+Sign in at http://localhost:3000. This is the default expected origin. If you previously set PUBLIC_ORIGIN to another address, unset it or update it to http://localhost:3000 before starting Compose. The protected workspace provides real Applications, Documents and AI Coach workflows; discovery and notifications remain planned previews. Sessions expire after eight hours and logout revokes the current session. Login allows five attempts per minute across the single local core process. This limiter resets on restart. For a hosted deployment, configure PUBLIC_ORIGIN to the HTTPS origin and enforce an appropriate shared or edge rate limit before public exposure.
 
 The sign-in form displays the API's authentication errors, including the expected application address when an origin is rejected (403), incorrect credentials (401) and rate limits (429). Use the exact address shown in the origin error. Unexpected server and network failures appear with safe messages. Credentials and owner records are excluded from login logs.
 
 The persistence suite also provisions a synthetic owner in an isolated test project and verifies login, logout, expiry, rate limiting, origin checks, anonymous rejection and duplicate provisioning. Google OAuth is available when configured. The test suite uses a fake Google provider and synthetic owner. Live verification requires your own Google OAuth client.
 
 ## Google sign-in (Task 1.5)
+
+The owner confirmed private Google sign-in on the local origin. Verify the callback for each origin you configure.
 
 Create an OAuth web client using the [Google Auth Platform](https://support.google.com/cloud/answer/15544987). Use a project with no billing account and only the `openid` and `email` scopes. In Google Cloud Console, open Google Auth Platform, configure the app name and audience, then choose Clients → Create client → Web application. For an external app in testing mode, add your owner Google account as a test user. Personal mode is also suitable if available for your account. Register `http://localhost:3000` as the authorized JavaScript origin and `http://localhost:3000/api/auth/google/callback` as the authorized redirect URI. Copy the Client ID and Client secret when Google displays them. Keep the integration disabled if the account requires billing or is ineligible.
 
@@ -192,7 +196,7 @@ The applications page provides list and board views, search and stage filtering,
 
 The CV library reserves a document version, then uploads PDF bytes through a signed owner-bound URL. Each reservation specifies a filename and exact byte size up to 5 MiB. Core verifies request content type, size, PDF header and EOF marker before storing it on the document-objects volume. Links expire after five minutes and restart invalidates them. Stored versions cannot be overwritten. The application detail view can attach any stored version belonging to the current owner. New CV versions leave earlier application references intact. Deleting a version removes its matches and detaches it from applications. Surviving revision numbers stay fixed and new uploads never reuse a deleted revision number within that CV.
 
-The local adapter stores objects on a private filesystem volume. S3-compatible storage is a later exercise. PDF text extraction is handled by the background document job in Task 1.10. Recovery and deleted-record cleanup are later tasks. Keep personal CVs out of Git and use synthetic files in fixtures.
+The local adapter stores objects on a private filesystem volume. S3-compatible storage is a later exercise. The background document job extracts PDF text locally. In **Documents**, use the file picker to upload the first CV and then add versions to its history. Confirm **Delete** on a version to remove its PDF and clear any application attachment to that version. Surviving versions keep their revision numbers, and new uploads do not reuse a deleted number. Deleting the last version removes the CV entry. Full account export, deletion and recovery are release tasks. Keep personal CVs out of Git and use synthetic files in fixtures.
 
 ## Durable document jobs (Task 1.9)
 
