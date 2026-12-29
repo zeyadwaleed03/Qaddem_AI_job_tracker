@@ -6,11 +6,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/password-input";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { passwordMaximum, passwordMinimum, registrationInputSchema, resetPasswordInputSchema, type AuthChallengeStatus, type SessionIdentity } from "@qaddem/contracts";
+import { newPasswordSchema, passwordMaximum, passwordMinimum, registrationInputSchema, resetPasswordInputSchema, type AuthChallengeStatus, type SessionIdentity } from "@qaddem/contracts";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ApiError, asError, authChallengeKey, clearSession, publicAuthStatusKey, sessionKey } from "./api";
 import { localizedError } from "./localized-error";
 import { publicAuthApi } from "./public-auth-api";
@@ -48,20 +48,14 @@ function Failure({ error }: { error: Error | null }) {
   return <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert>;
 }
 
-function NewPassword({ confirm = false }: { confirm?: boolean }) {
+function NewPassword() {
   const t = useTranslations("publicAuth");
-  return <>
-    <div className="grid gap-2">
-      <Label htmlFor="new-password">{t("newPassword")}</Label>
-      <PasswordInput id="new-password" name="password" autoComplete="new-password" minLength={passwordMinimum} maxLength={passwordMaximum}
-        aria-describedby="password-rules" required />
-      <p id="password-rules" className="muted">{t("passwordRules")}</p>
-    </div>
-    {confirm && <div className="grid gap-2">
-      <Label htmlFor="confirm-password">{t("confirmPassword")}</Label>
-      <PasswordInput id="confirm-password" name="confirmPassword" autoComplete="new-password" maxLength={passwordMaximum} required />
-    </div>}
-  </>;
+  return <div className="grid gap-2">
+    <Label htmlFor="new-password">{t("newPassword")}</Label>
+    <PasswordInput id="new-password" name="password" autoComplete="new-password" minLength={passwordMinimum} maxLength={passwordMaximum}
+      aria-describedby="password-rules" required />
+    <p id="password-rules" className="muted">{t("passwordRules")}</p>
+  </div>;
 }
 
 function formText(fields: FormData, key: string) {
@@ -74,7 +68,37 @@ export function PublicAuthStart({ mode }: { mode: "signup" | "reset" }) {
   const router = useRouter();
   const client = useQueryClient();
   const status = usePublicAuthStatus();
-  const [problem, setProblem] = useState<"passwordRules" | "passwordMismatch" | "invalidEmail" | null>(null);
+  const [problem, setProblem] = useState<"passwordMismatch" | "invalidEmail" | null>(null);
+  const [showRules, setShowRules] = useState(false);
+  const [showConfirmation, setShowConfirmation] = useState(false);
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const confirmationInput = useRef<HTMLInputElement>(null);
+  const focusConfirmation = useRef(false);
+
+  useEffect(() => {
+    if (showConfirmation && focusConfirmation.current) {
+      focusConfirmation.current = false;
+      confirmationInput.current?.focus();
+    }
+  }, [showConfirmation]);
+
+  function checkPassword(value: string) {
+    const valid = newPasswordSchema.safeParse(value).success;
+    setShowRules(value.length > 0 && !valid);
+    setShowConfirmation(valid);
+    return valid;
+  }
+
+  function finishPassword(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Tab" && !event.shiftKey) {
+      checkPassword(event.currentTarget.value);
+    } else if (event.key === "Enter" && !showConfirmation && checkPassword(event.currentTarget.value)) {
+      event.preventDefault();
+      focusConfirmation.current = true;
+    }
+  }
+
   const mutation = useMutation({
     gcTime: 0,
     mutationFn: (fields: { email: string; password?: string; confirmPassword?: string }) =>
@@ -97,12 +121,24 @@ export function PublicAuthStart({ mode }: { mode: "signup" | "reset" }) {
       return;
     }
     const password = formText(fields, "password");
+    if (!checkPassword(password)) {
+      passwordInput.current?.focus();
+      return;
+    }
+    if (!showConfirmation) {
+      focusConfirmation.current = true;
+      return;
+    }
     const confirmPassword = formText(fields, "confirmPassword");
-    if (password !== confirmPassword) return setProblem("passwordMismatch");
+    if (password !== confirmPassword) {
+      setProblem("passwordMismatch");
+      confirmationInput.current?.focus();
+      return;
+    }
     const result = registrationInputSchema.safeParse({ email, password, confirmPassword });
     if (!result.success) {
-      if (result.error.issues.some(issue => issue.path[0] === "email")) return setProblem("invalidEmail");
-      return setProblem("passwordRules");
+      setProblem("invalidEmail");
+      return;
     }
     mutation.mutate(result.data);
   }
@@ -116,10 +152,40 @@ export function PublicAuthStart({ mode }: { mode: "signup" | "reset" }) {
         <Label htmlFor="auth-email">{t("email")}</Label>
         <Input id="auth-email" name="email" type="email" dir="ltr" autoComplete="email" maxLength={254} required />
       </div>
-      {mode === "signup" && <NewPassword confirm />}
-      {problem && <Alert variant="destructive"><AlertDescription>{t(`publicAuth.${problem}`)}</AlertDescription></Alert>}
-      {!problem && <Failure error={mutation.error} />}
-      <Button disabled={mutation.isPending}>{t("publicAuth.sendCode")}</Button>
+      {mode === "signup" && <div className="grid gap-2"
+        onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget) && passwordInput.current) {
+            checkPassword(passwordInput.current.value);
+          }
+        }}>
+        <Label htmlFor="new-password">{t("publicAuth.newPassword")}</Label>
+        <PasswordInput ref={passwordInput} id="new-password" name="password" autoComplete="new-password"
+          maxLength={passwordMaximum} aria-invalid={showRules || undefined}
+          aria-describedby={showRules ? "signup-password-rules" : undefined} required
+          onKeyDown={finishPassword}
+          onChange={event => {
+            const value = event.currentTarget.value;
+            setShowConfirmation(false);
+            setShowRules(visible => visible && value.length > 0 && !newPasswordSchema.safeParse(value).success);
+            if (problem === "passwordMismatch") setProblem(null);
+          }} />
+        {showRules && <p id="signup-password-rules" role="alert" className="text-sm text-destructive">
+          {t("publicAuth.passwordRules")}
+        </p>}
+      </div>}
+      {mode === "signup" && showConfirmation && <div className="grid gap-2">
+        <Label htmlFor="confirm-password">{t("publicAuth.confirmPassword")}</Label>
+        <PasswordInput ref={confirmationInput} id="confirm-password" name="confirmPassword" autoComplete="new-password"
+          maxLength={passwordMaximum} required aria-invalid={problem === "passwordMismatch" || undefined}
+          aria-describedby={problem === "passwordMismatch" ? "signup-password-mismatch" : undefined}
+          onChange={() => { if (problem === "passwordMismatch") setProblem(null); }} />
+        {problem === "passwordMismatch" && <p id="signup-password-mismatch" role="alert" className="text-sm text-destructive">
+          {t("publicAuth.passwordMismatch")}
+        </p>}
+      </div>}
+      {problem === "invalidEmail" && <Alert variant="destructive"><AlertDescription>{t("publicAuth.invalidEmail")}</AlertDescription></Alert>}
+      {!problem && !showRules && <Failure error={mutation.error} />}
+      <Button disabled={mutation.isPending}>{t(mode === "signup" ? "publicAuth.signup" : "publicAuth.sendCode")}</Button>
     </form>}
     <BackToLogin />
   </Panel>;

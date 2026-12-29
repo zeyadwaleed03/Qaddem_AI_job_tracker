@@ -66,6 +66,8 @@ QADDEM_LOCAL_BETA=1 docker compose -f docker-compose.dev.yaml --profile local-be
 
 Select **Create account** on the [sign-in page](http://localhost:3000/login), enter matching passwords, and copy the verification code from [Mailpit](http://localhost:8025). The same inbox captures password reset codes and Google signup codes for verified emails that Google does not host. Mailpit stores the messages locally. Use the persistence suite for both Google branches with a fake provider. The optional live Google callback uses the Google settings above.
 
+With Chrome installed, run `node checks/signup-browser.mjs` while the local beta stack and Mailpit are running. The check uses a fresh synthetic mailbox to exercise password guidance, confirmation, and email verification.
+
 The enrollment switch only works on an HTTP loopback origin. Turn it off by recreating core with `QADDEM_LOCAL_BETA=0`. Previously enrolled accounts can still sign in. Before any self-service accounts exist, the [rehearsed rollback](apps/core/prisma/rollbacks/202612290001_public_identity.sql) can restore private enrollment in a stopped, backed-up rehearsal database. The rollback refuses databases with self-service accounts. Use the enrollment switch to pause further account creation after rehearsal.
 
 ## PostgreSQL and migrations

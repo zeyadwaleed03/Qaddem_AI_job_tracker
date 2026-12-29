@@ -15,12 +15,12 @@ export type OnboardingStatus = z.infer<typeof onboardingStatusSchema>;
 export const passwordMinimum = 12;
 export const passwordMaximum = 256;
 export const passwordComposition = new RegExp(String.raw`^(?=[\s\S]*\p{Lu})(?=[\s\S]*[\p{P}\p{S}])[\s\S]*$`, "u");
-const newPassword = z.string().min(passwordMinimum).max(passwordMaximum).regex(passwordComposition);
+export const newPasswordSchema = z.string().min(passwordMinimum).max(passwordMaximum).regex(passwordComposition);
 const email = z.email().max(254);
 const code = z.string().regex(/^\d{6}$/);
 
 export const registrationInputSchema = z.object({
-  email, password: newPassword, confirmPassword: z.string().max(passwordMaximum),
+  email, password: newPasswordSchema, confirmPassword: z.string().max(passwordMaximum),
 }).strict().refine(input => input.password === input.confirmPassword);
 export type RegistrationInput = z.infer<typeof registrationInputSchema>;
 
@@ -30,7 +30,7 @@ export type EmailCodeInput = z.infer<typeof emailCodeInputSchema>;
 export const resetStartInputSchema = z.object({ email }).strict();
 export type ResetStartInput = z.infer<typeof resetStartInputSchema>;
 
-export const resetPasswordInputSchema = z.object({ code, password: newPassword }).strict();
+export const resetPasswordInputSchema = z.object({ code, password: newPasswordSchema }).strict();
 export type ResetPasswordInput = z.infer<typeof resetPasswordInputSchema>;
 
 export const googleConfirmInputSchema = z.object({
