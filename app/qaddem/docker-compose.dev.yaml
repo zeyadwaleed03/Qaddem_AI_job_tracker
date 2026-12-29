@@ -43,8 +43,18 @@ services:
       db:
         condition: service_healthy
 
+  mailpit:
+    profiles: ["local-beta"]
+    image: axllent/mailpit:v1.31.1
+    environment:
+      MP_ALLOWED_HOSTS: "mailpit:8025"
+      MP_MAX_MESSAGES: "100"
+    ports:
+      - "127.0.0.1:8025:8025"
+
   core:
     environment:
+      QADDEM_LOCAL_BETA: "${QADDEM_LOCAL_BETA:-0}"
       GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
       GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
       PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-http://localhost:3000}"

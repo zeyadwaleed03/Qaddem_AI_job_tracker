@@ -10,7 +10,7 @@ async function provision() {
     if (!validCredentials(email, password) || typeof password !== "string") {
       throw new Error("Invalid email or password length");
     }
-    await db.owner.create({ data: { email: email.trim().toLowerCase(), passwordHash: await hashPassword(password) } });
+    await db.owner.create({ data: { singleton: 1, email: email.trim().toLowerCase(), passwordHash: await hashPassword(password) } });
     console.log("Owner provisioned.");
   } finally {
     await db.$disconnect();

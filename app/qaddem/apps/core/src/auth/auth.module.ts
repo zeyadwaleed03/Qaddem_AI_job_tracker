@@ -1,14 +1,16 @@
-import { Body, CanActivate, Controller, ExecutionContext, ForbiddenException, Get, HttpCode, HttpException, Injectable, Module, Post, Query, Req, Res, SetMetadata, UnauthorizedException } from "@nestjs/common";
+import { Body, CanActivate, ConflictException, Controller, ExecutionContext, ForbiddenException, Get, HttpCode, HttpException, Injectable, Module, Post, Query, Req, Res, SetMetadata, UnauthorizedException } from "@nestjs/common";
 import { APP_GUARD, Reflector } from "@nestjs/core";
 import { Database } from "../database";
 import { verifyPassword } from "./password";
-import { publicOrigin, RequestContext, issueSession, sessionCookie, sessionToken, tokenHash } from "./session";
+import { publicOrigin, RequestContext, sessionCookie, sessionToken, tokenHash, writeSession } from "./session";
 
 import { GoogleProvider } from "./google";
 import { GoogleFlow, stateCookie } from "./google-flow";
 
-import { LoginDto, GoogleLinkDto } from "./dto/auth.dto";
-import type { SessionLoginResponse, GoogleStatusResponse, GoogleAuthorizationResponse, SessionIdentity, OnboardingStatus } from "@qaddem/contracts";
+import { LoginDto, GoogleLinkDto, RegistrationDto, EmailCodeDto, ResetStartDto, ResetPasswordDto, GoogleConfirmDto } from "./dto/auth.dto";
+import { AuthChallenges, challengeCookie } from "./auth-challenges";
+import { LocalMail, localBetaEnabled, requireLocalBeta } from "./local-mail";
+import type { SessionLoginResponse, GoogleStatusResponse, GoogleAuthorizationResponse, SessionIdentity, OnboardingStatus, AuthChallengeStatus, GoogleConfirmResponse, GoogleLinkStatus, PublicAuthStatus } from "@qaddem/contracts";
 
 export const Public = () => SetMetadata("public", true);
 
@@ -56,9 +58,31 @@ interface CookieResponse {
   redirect(status: number, path: string): void;
 }
 
+@Injectable()
+class MailLimiter {
+  private window = 0;
+  private attempts = 0;
+
+  consume() {
+    requireLocalBeta();
+    const minute = Math.floor(Date.now() / 60_000);
+    if (this.window !== minute) {
+      this.window = minute;
+      this.attempts = 0;
+    }
+    if (this.attempts >= 20) throw new HttpException("Too many attempts. Try again in a minute.", 429);
+    this.attempts++;
+  }
+}
+
+const missingPasswordHash = "0".repeat(32) + ":" + "0".repeat(128);
+
 @Controller("auth")
 class AuthController {
-  constructor(private readonly db: Database, private readonly limiter: LoginLimiter, private readonly google: GoogleProvider, private readonly flow: GoogleFlow) {}
+  constructor(
+    private readonly db: Database, private readonly limiter: LoginLimiter, private readonly google: GoogleProvider,
+    private readonly flow: GoogleFlow, private readonly challenges: AuthChallenges, private readonly mailLimiter: MailLimiter,
+  ) {}
 
   @Public()
   @Post("login")
@@ -68,14 +92,87 @@ class AuthController {
     this.limiter.consume();
     const { email, password } = body;
 
-    const owner = await this.db.owner.findUnique({ where: { singleton: 1 } });
-    // Derive a key even for an unlisted email when an owner exists.
-    const matches = owner && await verifyPassword(password, owner.passwordHash);
-    if (!owner || !matches || owner.email !== email.trim().toLowerCase()) {
-      throw new UnauthorizedException("Email or password is incorrect.");
-    }
-    response.setHeader("Set-Cookie", await issueSession(this.db, owner.id, request));
+    const owner = await this.db.owner.findUnique({ where: { email: email.trim().toLowerCase() } });
+    const matches = await verifyPassword(password, owner?.passwordHash ?? missingPasswordHash);
+    if (!owner?.passwordHash || !matches) throw new UnauthorizedException("Email or password is incorrect.");
+    const cookie = await this.db.$transaction(async tx => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "Owner" WHERE "id" = ${owner.id}::uuid
+          AND "passwordHash" = ${owner.passwordHash} FOR UPDATE`;
+      if (!locked.length) throw new UnauthorizedException("Email or password is incorrect.");
+      return writeSession(tx, owner.id, request);
+    });
+    response.setHeader("Set-Cookie", cookie);
     return { id: owner.id, email: owner.email };
+  }
+
+  @Public()
+  @Get("registration/status")
+  registrationStatus(): PublicAuthStatus {
+    return { enabled: localBetaEnabled };
+  }
+
+  @Public()
+  @Post("register")
+  @HttpCode(204)
+  async register(@Body() body: RegistrationDto, @Req() request: RequestContext,
+    @Res({ passthrough: true }) response: CookieResponse) {
+    this.mailLimiter.consume();
+    response.setHeader("Set-Cookie", await this.challenges.register(body, request));
+  }
+
+  @Public()
+  @Post("reset/start")
+  @HttpCode(204)
+  async resetStart(@Body() body: ResetStartDto, @Req() request: RequestContext,
+    @Res({ passthrough: true }) response: CookieResponse) {
+    this.mailLimiter.consume();
+    response.setHeader("Set-Cookie", await this.challenges.reset(body.email, request));
+  }
+
+  @Public()
+  @Post("reset/finish")
+  @HttpCode(204)
+  async resetFinish(@Body() body: ResetPasswordDto, @Req() request: RequestContext,
+    @Res({ passthrough: true }) response: CookieResponse) {
+    await this.challenges.finishReset(body, request);
+    response.setHeader("Set-Cookie", [challengeCookie("", 0), sessionCookie("", 0)]);
+  }
+
+  @Public()
+  @Get("challenge")
+  challenge(@Req() request: RequestContext): Promise<AuthChallengeStatus> {
+    return this.challenges.status(request);
+  }
+
+  @Public()
+  @Post("challenge/verify")
+  @HttpCode(200)
+  async verify(@Body() body: EmailCodeDto, @Req() request: RequestContext,
+    @Res({ passthrough: true }) response: CookieResponse): Promise<SessionLoginResponse> {
+    const result = await this.challenges.verify(body.code, request);
+    response.setHeader("Set-Cookie", [challengeCookie("", 0), result.cookie]);
+    return result.owner;
+  }
+
+  @Public()
+  @Post("challenge/resend")
+  @HttpCode(204)
+  async resend(@Req() request: RequestContext) {
+    this.mailLimiter.consume();
+    await this.challenges.resend(request);
+  }
+
+  @Public()
+  @Post("google/confirm")
+  @HttpCode(200)
+  async googleConfirm(@Body() body: GoogleConfirmDto, @Req() request: RequestContext,
+    @Res({ passthrough: true }) response: CookieResponse): Promise<GoogleConfirmResponse> {
+    this.mailLimiter.consume();
+    const result = await this.challenges.confirmGoogle(body, request);
+    if (!result) return { status: "verify-email" };
+    response.setHeader("Set-Cookie", [challengeCookie("", 0), result.cookie]);
+    return { status: "signed-in", owner: result.owner };
   }
 
   @Public()
@@ -94,17 +191,28 @@ class AuthController {
     return { url: result.url };
   }
 
+  @Get("google/link-status")
+  async googleLinkStatus(@Req() request: RequestContext): Promise<GoogleLinkStatus> {
+    const owner = await this.db.owner.findUnique({
+      where: { id: request.owner!.id }, select: { passwordHash: true, googleIdentity: true },
+    });
+    return { available: Boolean(owner?.passwordHash && !owner.googleIdentity) };
+  }
+
   @Post("google/link")
   @HttpCode(200)
   async googleLink(@Body() body: GoogleLinkDto, @Req() request: RequestContext,
     @Res({ passthrough: true }) response: CookieResponse) {
     this.limiter.consume();
-    const owner = await this.db.owner.findUnique({ where: { id: request.owner!.id } });
+    const owner = await this.db.owner.findUnique({
+      where: { id: request.owner!.id }, include: { googleIdentity: true },
+    });
+    if (!owner?.passwordHash || owner.googleIdentity) throw new ConflictException("Google linking is unavailable for this account.");
     const { password } = body;
-    if (!owner || !await verifyPassword(password, owner.passwordHash)) {
+    if (!await verifyPassword(password, owner.passwordHash)) {
       throw new UnauthorizedException("Password confirmation failed. Enter your current password and try again.");
     }
-    const result = await this.flow.start(tokenHash(sessionToken(request)!));
+    const result = await this.flow.start(tokenHash(sessionToken(request)!), owner.passwordHash);
     response.setHeader("Set-Cookie", result.cookie);
     return { url: result.url };
   }
@@ -114,9 +222,9 @@ class AuthController {
   async googleCallback(@Query("state") state: unknown, @Query("code") code: unknown,
     @Req() request: RequestContext, @Res() response: CookieResponse) {
     try {
-      const cookie = await this.flow.finish(request, state, code);
-      response.setHeader("Set-Cookie", cookie ? [stateCookie("", 0), cookie] : stateCookie("", 0));
-      response.redirect(303, "/");
+      const result = await this.flow.finish(request, state, code);
+      response.setHeader("Set-Cookie", result ? [stateCookie("", 0), result.cookie] : stateCookie("", 0));
+      response.redirect(303, result?.path ?? "/");
     } catch {
       response.setHeader("Set-Cookie", stateCookie("", 0));
       response.redirect(303, "/?google=failed");
@@ -154,6 +262,6 @@ class AuthController {
   }
 }
 
-@Module({ controllers: [AuthController], providers: [LoginLimiter, GoogleProvider, GoogleFlow,
+@Module({ controllers: [AuthController], providers: [LoginLimiter, MailLimiter, GoogleProvider, GoogleFlow, AuthChallenges, LocalMail,
   { provide: APP_GUARD, useClass: SessionGuard }] })
 export class AuthModule {}

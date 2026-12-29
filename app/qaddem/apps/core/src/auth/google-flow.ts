@@ -1,6 +1,8 @@
 import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { createHash, randomBytes } from "node:crypto";
 import { Database } from "../database";
+import { AuthChallenges } from "./auth-challenges";
+import { localBetaEnabled } from "./local-mail";
 import { GoogleProvider } from "./google";
 import { issueSession, publicOrigin, RequestContext, sessionToken, tokenHash } from "./session";
 
@@ -14,9 +16,9 @@ export const stateCookie = (state: string, age = lifetime) =>
 
 @Injectable()
 export class GoogleFlow {
-  constructor(private readonly db: Database, private readonly provider: GoogleProvider) {}
+  constructor(private readonly db: Database, private readonly provider: GoogleProvider, private readonly challenges: AuthChallenges) {}
 
-  async start(linkSessionHash?: string) {
+  async start(linkSessionHash?: string, linkPasswordHash?: string) {
     const state = random();
     const verifier = random();
     const nonce = random();
@@ -24,7 +26,7 @@ export class GoogleFlow {
     await this.db.$transaction([
       this.db.oAuthAttempt.deleteMany({ where: { expiresAt: { lte: new Date() } } }),
       this.db.oAuthAttempt.create({ data: {
-        stateHash: tokenHash(state), verifier, nonce, linkSessionHash,
+        stateHash: tokenHash(state), verifier, nonce, linkSessionHash, linkPasswordHash,
         expiresAt: new Date(Date.now() + lifetime * 1000),
       } }),
     ]);
@@ -52,15 +54,26 @@ export class GoogleFlow {
           throw new UnauthorizedException();
         }
         const owner = session.owner;
-        if (owner.googleIdentity && owner.googleIdentity.subject !== identity.subject) throw new UnauthorizedException();
-        if (!owner.googleIdentity) await tx.googleIdentity.create({ data: { subject: identity.subject, ownerId: owner.id } });
-      }, { isolationLevel: "Serializable" });
+        if (owner.googleIdentity || !owner.passwordHash || owner.passwordHash !== attempt.linkPasswordHash) throw new UnauthorizedException();
+        const inserted = await tx.$executeRaw`
+          INSERT INTO "GoogleIdentity" ("subject", "ownerId")
+          SELECT ${identity.subject}, o."id"
+          FROM "Session" s JOIN "Owner" o ON o."id" = s."ownerId"
+          WHERE s."tokenHash" = ${attempt.linkSessionHash}
+            AND s."expiresAt" > ${new Date()}
+            AND o."passwordHash" = ${owner.passwordHash}
+          ON CONFLICT DO NOTHING`;
+        if (inserted !== 1) throw new UnauthorizedException();
+      });
       // Linking changes the identity, but the existing session still expires or
       // can be revoked independently. Never issue a new session from this flow.
       return;
     }
-    const owner = await this.db.owner.findUnique({ where: { singleton: 1 }, include: { googleIdentity: true } });
-    if (!owner || owner.email !== identity.email || owner.googleIdentity?.subject !== identity.subject) throw new UnauthorizedException();
-    return issueSession(this.db, owner.id, request);
+    const linked = await this.db.googleIdentity.findUnique({
+      where: { subject: identity.subject }, select: { ownerId: true },
+    });
+    if (linked) return { cookie: await issueSession(this.db, linked.ownerId, request), path: "/" };
+    if (!localBetaEnabled) throw new UnauthorizedException();
+    return { cookie: await this.challenges.startGoogle(identity, request), path: "/auth/verify" };
   }
 }

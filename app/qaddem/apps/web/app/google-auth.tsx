@@ -11,7 +11,8 @@ import { localizedError } from "./localized-error";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import type { GoogleStatusResponse, GoogleAuthorizationResponse, GoogleLinkInput } from "@qaddem/contracts";
-import { asError, googleStatusKey, request } from "./api";
+import { asError, googleLinkStatusKey, googleStatusKey, request } from "./api";
+import { publicAuthApi } from "./public-auth-api";
 
 function GoogleMark() {
   return <svg className="google-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
@@ -30,6 +31,12 @@ export function GoogleAuth({ link = false }: { link?: boolean }) {
   const google = useQuery({
     queryKey: googleStatusKey,
     queryFn: ({ signal }) => request<GoogleStatusResponse>("auth/google/status", { signal }),
+  });
+  const eligibility = useQuery({
+    queryKey: googleLinkStatusKey,
+    queryFn: ({ signal }) => publicAuthApi.linkStatus(signal),
+    enabled: link,
+    staleTime: 0,
   });
   const mutation = useMutation({
     mutationFn: (password?: FormDataEntryValue | null) => request<GoogleAuthorizationResponse>(link ? "auth/google/link" : "auth/google/start", {
@@ -66,6 +73,12 @@ export function GoogleAuth({ link = false }: { link?: boolean }) {
     form.reset();
     void start(password);
   }
+
+  if (link && eligibility.data?.available === false) return null;
+  if (link && eligibility.isError) return <Alert variant="destructive">
+    <AlertDescription>{localizedError(eligibility.error, "googleStatus", errors, locale)}</AlertDescription>
+  </Alert>;
+  if (link && !eligibility.data) return <p role="status">{t("googleChecking")}</p>;
 
   const disabled = google.data?.enabled !== true || google.isError || mutation.isPending;
   return <section className="google-auth">

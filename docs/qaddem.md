@@ -22,6 +22,13 @@ DOCX and OCR are outside v1. For scanned or unreadable files, explain how to upl
 
 The owner approved public signup for Qaddem in a later release. Each account has its own identity, applications, CVs, discovery preferences, jobs and usage limits. Keep the current singleton enrollment until the public beta migration explicitly removes it. Add verified signup, password recovery and account linking, per-account authorization and negative cross-account tests for every private resource, quotas and abuse controls, privacy notice and data deletion. Use a shared or edge rate limit suitable for public traffic and verify HTTPS and the zero-spend budget before opening registration. Existing owner and application IDs must survive the migration.
 
+### PB1 signup and linking
+
+- Email signup confirms the password at signup only, then verifies the mailbox with a one-time code. Qaddem creates the account after verification. New passwords require at least 12 characters, one uppercase letter and one special character. Password accounts can reset their password by code, which revokes their existing sessions.
+- **Continue with Google** signs in a known Google identity by its stable subject. A new Google user explicitly approves account creation. A Gmail or verified Google Workspace address can proceed directly. A verified email hosted elsewhere requires a Qaddem email code before account creation. Google-only accounts use Google for sign-in and recovery.
+- For an existing password account with the same verified email, the first Google sign-in asks the user to approve linking. Gmail and verified Google Workspace users can approve without a Qaddem password. Other addresses require the Qaddem password once. Settings also offers the password-confirmed linking flow for eligible accounts. The link is unique per account and Google identity, and either sign-in method works afterward.
+- The migration keeps the original owner and a unique marker for the provision command. Local rehearsal uses a loopback-only enrollment switch and Mailpit. Complete PB2–PB4 before opening registration on a public host.
+
 ## Product workflow across releases
 
 1. Paste posting text into a Wishlist draft. Save immediately, then review extracted fields before merging them. Keep manual edits when a late result arrives.

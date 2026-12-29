@@ -25,7 +25,7 @@ The build installs from the locked workspace, generates Prisma Client, type-chec
 
 ## Password sign-in
 
-Provision the single owner from a terminal in app/qaddem/ after startup. The command prompts for email and password, hides password entry and passes the values over standard input. Use at least 12 characters. No public registration endpoint exists.
+Provision the single owner from a terminal in app/qaddem/ after startup. The command prompts for email and password, hides password entry and passes the values over standard input. Use at least 12 characters. Self-service signup is disabled by default.
 
 ```sh
 python3 -c 'import getpass,json; print(json.dumps({"email":getpass.getpass("Owner email: "), "password":getpass.getpass("Password: ")}))' | docker compose -f docker-compose.dev.yaml exec -T core node apps/core/dist/auth/provision.js
@@ -54,7 +54,19 @@ docker compose --env-file app/qaddem/.env -f app/qaddem/docker-compose.dev.yaml 
 
 Check [Google status](http://localhost:3000/api/auth/google/status) for `{"enabled":true}`. Sign in with your existing password, open `/settings`, confirm your password and link the matching Google account. Sign out, then use Continue with Google on `/login`. The server verifies the Google ID token signature, audience, expiry, issuer, nonce and verified email. PKCE, a short-lived browser-bound state and a one-use database record protect the callback. Account linking uses the existing session and its expiry, so concurrent logout cannot restore access. The linked Google subject identifies the owner on subsequent logins. Both sign-in methods create a PostgreSQL session for the same owner. No Google access or refresh token is retained. Missing client settings show a disabled Google button with a setup message. Compose injects the credentials only into core, and shell overrides take precedence over the file. Password sign-in remains available.
 
-For public hosting, set the exact HTTPS PUBLIC_ORIGIN and register its matching callback. Public signup and recovery are later public beta tasks. The live Google smoke test remains pending until credentials are configured.
+For public hosting, set the exact HTTPS PUBLIC_ORIGIN and register its matching callback. Public signup and recovery are available for local PB1 rehearsal. The live Google smoke test requires your configured client.
+
+## Local public beta rehearsal (PB1)
+
+Use synthetic accounts. From `app/qaddem`, start the loopback stack with Mailpit.
+
+```sh
+QADDEM_LOCAL_BETA=1 docker compose -f docker-compose.dev.yaml --profile local-beta up --build --wait
+```
+
+Select **Create account** on the [sign-in page](http://localhost:3000/login), enter matching passwords, and copy the verification code from [Mailpit](http://localhost:8025). The same inbox captures password reset codes and Google signup codes for verified emails that Google does not host. Mailpit stores the messages locally. Use the persistence suite for both Google branches with a fake provider. The optional live Google callback uses the Google settings above.
+
+The enrollment switch only works on an HTTP loopback origin. Turn it off by recreating core with `QADDEM_LOCAL_BETA=0`. Previously enrolled accounts can still sign in. Before any self-service accounts exist, the [rehearsed rollback](apps/core/prisma/rollbacks/202612290001_public_identity.sql) can restore private enrollment in a stopped, backed-up rehearsal database. The rollback refuses databases with self-service accounts. Use the enrollment switch to pause further account creation after rehearsal.
 
 ## PostgreSQL and migrations
 

@@ -8,7 +8,7 @@ test("restricted core persists a Wishlist entry across database recreation", (t)
   const project = `qaddem-test-${randomUUID()}`;
   const args = ["compose", "-p", project, "-f", "docker-compose.dev.yaml"];
   const testEnv = { ...process.env, COMPOSE_DISABLE_ENV_FILE: "true", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "",
-    PUBLIC_ORIGIN: "http://localhost:3000" };
+    PUBLIC_ORIGIN: "http://localhost:3000", QADDEM_LOCAL_BETA: "0" };
   const compose = (...command) => execFileSync("docker", [...args, ...command], {
     env: testEnv, stdio: "inherit",
   });
@@ -44,6 +44,29 @@ test("restricted core persists a Wishlist entry across database recreation", (t)
       readFileSync("checks/pdf-upgrade.sql"),
       readFileSync("apps/core/prisma/migrations/202612220005_pdf_text/migration.sql"),
       readFileSync("checks/pdf-upgrade-verify.sql"),
+    ]),
+  });
+  // Rehearse PB1 upgrade and rollback with the original owner, session, and
+  // Google link in a disposable schema. Rollback is for pre-enrollment data.
+  execFileSync("docker", [...args, "exec", "-T", "--user", "postgres", "db",
+    "psql", "-X", "-d", "qaddem", "-v", "ON_ERROR_STOP=1"], {
+    env: testEnv, stdio: ["pipe", "inherit", "inherit"],
+    input: Buffer.concat([
+      readFileSync("checks/public-auth-upgrade.sql"),
+      readFileSync("apps/core/prisma/migrations/202612190001_auth/migration.sql"),
+      readFileSync("apps/core/prisma/migrations/202612190002_google/migration.sql"),
+      readFileSync("checks/public-auth-upgrade-seed.sql"),
+      readFileSync("apps/core/prisma/migrations/202612290001_public_identity/migration.sql"),
+      readFileSync("checks/public-auth-upgrade-verify.sql"),
+      readFileSync("apps/core/prisma/rollbacks/202612290001_public_identity.sql"),
+      Buffer.from(`DO $$ BEGIN
+        IF (SELECT "singleton" FROM "Owner" WHERE email = 'original@example.test') IS DISTINCT FROM 1
+          OR NOT EXISTS (SELECT 1 FROM "GoogleIdentity" WHERE subject = 'synthetic-subject')
+          OR NOT EXISTS (SELECT 1 FROM "Session" WHERE "tokenHash" = 'synthetic-session')
+          OR EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'pb1_rehearsal'
+            AND table_name = 'Owner' AND column_name IN ('passwordHash', 'singleton') AND is_nullable = 'YES')
+        THEN RAISE EXCEPTION 'PB1 rollback did not restore private enrollment'; END IF;
+      END $$; ROLLBACK;`),
     ]),
   });
   compose("exec", "-T", "core", "node", "-e", `
@@ -82,6 +105,11 @@ test("restricted core persists a Wishlist entry across database recreation", (t)
   });
   execFileSync("docker", [...args, "exec", "-T", "core", "node", "-", password], {
     env: testEnv, input: readFileSync("checks/google.cjs"), stdio: ["pipe", "inherit", "inherit"],
+  });
+  // Start Mailpit without publishing a host port in this isolated project.
+  compose("run", "--no-deps", "--use-aliases", "-d", "mailpit");
+  execFileSync("docker", [...args, "exec", "-T", "-e", "QADDEM_LOCAL_BETA=1", "core", "node", "-"], {
+    env: testEnv, input: readFileSync("checks/public-auth.cjs"), stdio: ["pipe", "inherit", "inherit"],
   });
   // Stop the polling worker so the deterministic queue test controls each claim.
   compose("stop", "core");
