@@ -10,6 +10,26 @@ Use the task IDs in PRs. Check a task off with a test, CI run or sanitized drill
 
 Compare the current implementation with the [sprint plan and milestone gates](RELEASES.md), [product requirements](qaddem.md), [architecture decision](adr/0002-qaddem.md) and [cost policy](FREE_ONLY.md). Preserve the original acceptance criteria in the checklist below. Update this review after each task and before closing a sprint or release.
 
+### Open Qaddem pull requests
+
+| Task and milestone | Planned outcome | Reported implementation and evidence | Next action |
+| --- | --- | --- | --- |
+| 1.11–1.12 · Sprints 5–6 · M3 | Queue a simulated match, then test bounded real inference against exact CV and posting revisions. | The branch includes the simulated coach, Applications card and dialog refinements, and opt-in offline CPU matching from Applications or AI Coach. New results save the chosen explanation language and preserve original evidence excerpts. An explicit keyword comparison is available. The PR records persistence, worker, browser, Compose smoke and real-model checks alongside before-and-after screenshots. [PR #12](https://github.com/zeyadwaleed03/Qaddem_AI_job_tracker/pull/12) | Review the branch and keep 1.11 and 1.12 open on `main` until merge. Task 1.13 covers broader evaluation and interrupted-processing recovery for M3. |
+| PB1 · Public beta, unscheduled | Preserve the existing owner, add verified signup and password recovery, and link Google securely. | The branch enables an opt-in loopback rehearsal with Mailpit. It adds one-time email codes, Google signup and account linking. The PR records upgrade and rollback rehearsal, synthetic account and provider checks, Compose smoke tests, and browser evidence for signup. [PR #11](https://github.com/zeyadwaleed03/Qaddem_AI_job_tracker/pull/11) | Review PB1 separately. Public enrollment remains gated on PB2–PB4, a live public OAuth rehearsal, verified zero-spend mail delivery and deployment authorization. |
+
+For branch-specific instructions, see the [offline coach setup](https://github.com/zeyadwaleed03/Qaddem_AI_job_tracker/blob/7c22b12a8f8a6769eb13db5600418808f17c505c/app/qaddem/README.md#offline-ai-coach-task-112) and the [PB1 local rehearsal](https://github.com/zeyadwaleed03/Qaddem_AI_job_tracker/blob/e74d460ab611f13390ded2a2bee0722a09e0a2a4/app/qaddem/README.md#local-public-beta-rehearsal-pb1).
+
+### Merged frontend follow-ups
+
+| Scope | Planned outcome | Observed result and evidence | Assessment and next action |
+| --- | --- | --- | --- |
+| FE-05–FE-06 · Sprint 3 · M2 | Refine Google sign-in and add a bilingual product footer. | `main` includes the in-app Google mark and a footer with product, contact and social sections. Health probes are absent from the footer. Frontend tests and type checks are recorded in the merged PRs. [PR #9](https://github.com/zeyadwaleed03/Qaddem_AI_job_tracker/pull/9), [PR #10](https://github.com/zeyadwaleed03/Qaddem_AI_job_tracker/pull/10) | Contact and social details are placeholders. The full milestone demo remains open. |
+| 1.8 follow-up · Sprint 4 · M2 | Improve the PDF picker and allow deletion of individual CV versions. | `main` includes a localized picker, a version deletion confirmation, an owner-scoped delete endpoint and its runtime grants. Deletion removes the stored PDF, clears the corresponding application attachment and renumbers remaining versions. The merged PR records web tests and web/core type checks. [PR #10](https://github.com/zeyadwaleed03/Qaddem_AI_job_tracker/pull/10) | Dedicated deletion regression coverage and browser RTL verification are still open. |
+
+### Documentation and PR review workflow
+
+The README and guides now describe the merged site through Sprints 3–6 and link the open PRs for M3 and PB1. The PR template and contribution guide require paired visual evidence for frontend features and UI fixes. Local Markdown links and anchors, pre-commit, both VM isolation tests, all 16 Compose smoke tests and the isolated persistence suite passed. Reconcile the overlapping README edits when integrating PR #12 and keep the remaining milestone gates open.
+
 ### Sprint 1 — Verified locally
 
 Local verification on 2026-12-18 covered the working tree and a clean checkout of the workspace snapshot. Hosted CI remains unverified.

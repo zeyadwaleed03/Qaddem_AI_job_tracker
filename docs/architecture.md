@@ -36,7 +36,7 @@ The repository also contains Kubernetes manifests, but they are not currently in
 
 ## Qaddem workload
 
-One Next.js frontend and one NestJS modular monolith. The UI calls the core API at the same origin. Nginx or a Kubernetes Gateway provides HTTPS in hosted deployments.
+The local Compose stack runs a Next.js frontend and a NestJS modular monolith. The UI calls the core API at the same origin. The diagram includes planned integrations. Nginx or a Kubernetes Gateway provides HTTPS in future hosted deployments.
 
 ```mermaid
 flowchart TD
@@ -79,6 +79,8 @@ For the zero-spend Compose track, core stores PDF bytes under opaque version IDs
 
 ### Deployment progression
 
+The [open PRs](ROADMAP.md#open-qaddem-pull-requests) exercise two additions locally. Offline matching runs in a CPU model container on a private network shared with core and uses the existing PostgreSQL job queue. Verified signup and recovery keep the existing account identity and use Mailpit for the local email rehearsal.
+
 On the dedicated tracker VM, use a TLS reverse proxy for the web app, API and narrowly scoped signed object transfers. Keep the storage console and internal service ports private. Store backups outside the VM and rehearse recovery after complete VM loss. The tracker has its own Terraform state, deployment inventory and hostname. The existing Express VM keeps its current configuration.
 
 Core exposes one public API through the web origin. Background processing remains internal. On Kubernetes, Gateway API routes the UI and /api paths over HTTPS. Run internal schedules for due reminders and source polling. Keep the existing flat Kubernetes examples separate from tracker overlays.
@@ -87,7 +89,7 @@ Core owns the PostgreSQL database and migration history. Restrict database conne
 
 | Environment | Workload and data | How to verify |
 | --- | --- | --- |
-| Local Compose | Web, core, PostgreSQL and private object storage | Restart the stack and inspect a saved match |
+| Local Compose | Web, core, PostgreSQL and private object storage | Restart the stack and retrieve an application and its attached PDF version |
 | Optional Free Tier tracker EC2 | Separate HTTPS hostname and Compose project for v1, then add discovery for v1.1 | Verify both logins, a consented match and later alert replay |
 | k3s | Reuse tracker images, add persistent volumes, probes, internal services and scheduled work | Interrupt a background job and verify recovery |
 | EKS design exercise | Render target manifests offline | Rehearse GitOps and rollback on local k3s |

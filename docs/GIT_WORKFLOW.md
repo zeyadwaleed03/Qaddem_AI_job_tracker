@@ -49,8 +49,9 @@ Use `!` to mark a breaking change and explain it in the commit body, for example
 2. Run the relevant local checks from the root `Makefile` and record results. Run `make test-vm-isolation` for VM boundary changes. For tracker work, include the roadmap task ID, milestone and relevant tracker test results.
 3. For infrastructure changes, explain expected resource/cost impact and include a reviewed plan when appropriate. Never include secrets, populated variable files, Terraform state, or saved plans in the PR.
 4. Complete the checklist in the [pull request template](../.github/PULL_REQUEST_TEMPLATE.md).
-5. Wait for the PR checks to pass before merging. The current workflow checks are **Pre-commit Checks** and **Build Docker Image**.
-6. Prefer squash merging to keep `main` history focused. Delete the branch after merge.
+5. For frontend or UI/UX changes, include a before-and-after comparison in the PR description. Capture the same workflow on the base branch and on the PR branch using synthetic data and matching display settings. Embed both screenshots or attach recordings for interactive behavior. Include any affected mobile layout, theme or Arabic RTL flow. For an example, see [PR #12](https://github.com/zeyadwaleed03/Qaddem_AI_job_tracker/pull/12).
+6. Wait for the PR checks to pass before merging. The current workflow checks are **Pre-commit Checks** and **Build Docker Image**.
+7. Prefer squash merging to keep `main` history focused. Delete the branch after merge.
 
 For solo contributions, a separate human approval may not be practical. The PR, self-review, and required CI checks still provide a deliberate checkpoint.
 
