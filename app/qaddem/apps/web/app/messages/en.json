@@ -12,6 +12,9 @@
   },
   "publicAuth": {
     "noAccount": "New to Qaddem?",
+    "hasAccount": "Already have an account?",
+    "signupLink": "Sign up",
+    "signupTitle": "Create an account",
     "signup": "Create account",
     "reset": "Reset your password",
     "forgot": "Forgot password?",

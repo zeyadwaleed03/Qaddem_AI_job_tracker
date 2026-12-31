@@ -79,6 +79,7 @@ try {
   const requirements = "#signup-password-rules";
   const googleButton = ".auth-form .google-button";
   const signupLink = '.auth-form a[href="/signup"]';
+  const signInLink = '.auth-form a[href="/login"]';
   const forgotLink = '.auth-form a[href="/reset-password"]';
   const assertBelow = async (lower, upper) => {
     const [lowerTop, upperBottom] = await evaluate(`[
@@ -99,6 +100,7 @@ try {
   await send("Page.navigate", { url: origin + "/login" });
   await waitFor(`Boolean(document.querySelector(${JSON.stringify(signupLink)}))`);
   assert.match(await evaluate('document.querySelector(".auth-form").lastElementChild.innerText'), /New to Qaddem\?/);
+  assert.equal(await evaluate(`document.querySelector(${JSON.stringify(signupLink)}).textContent`), "Sign up");
   const { enabled: googleEnabled } = await (await fetch(origin + "/api/auth/google/status")).json();
   await waitFor(`document.querySelector("${googleButton}")?.disabled === ${!googleEnabled}`);
   await assertBelow(forgotLink, "#login-password");
@@ -114,6 +116,15 @@ try {
   await click('button[aria-label="التبديل إلى الإنجليزية"]');
   await waitFor('document.documentElement.dir === "ltr"');
   await size(1280, 900);
+  await click(signupLink);
+  await waitFor(`location.pathname === "/signup" && Boolean(document.querySelector("${password}"))`);
+  await waitFor(`document.querySelector("${googleButton}")?.disabled === ${!googleEnabled}`);
+  assert.equal(await evaluate('document.querySelector("#public-auth-heading").textContent'), "Create an account");
+  assert.match(await evaluate('document.querySelector(".auth-form").lastElementChild.innerText'), /Already have an account\?/);
+  assert.equal(await evaluate(`document.querySelector(${JSON.stringify(signInLink)}).textContent`), "Sign in");
+  await assertBelow(signInLink, googleButton);
+  await click(signInLink);
+  await waitFor(`location.pathname === "/login" && Boolean(document.querySelector(${JSON.stringify(signupLink)}))`);
   await click(signupLink);
   await waitFor(`location.pathname === "/signup" && Boolean(document.querySelector("${password}"))`);
   await waitFor(`document.querySelector("${googleButton}")?.disabled === ${!googleEnabled}`);

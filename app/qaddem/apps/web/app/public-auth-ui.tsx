@@ -38,6 +38,17 @@ function BackToLogin() {
   return <Button asChild variant="link" className="mt-4 px-0"><Link href="/login">{t("backToLogin")}</Link></Button>;
 }
 
+export function AuthAccountPrompt({ mode }: { mode: "login" | "signup" }) {
+  const t = useTranslations();
+  const onLogin = mode === "login";
+  return <div className="flex flex-wrap items-center justify-center gap-x-2 border-t border-border pt-3">
+    <span className="text-sm text-muted">{t(onLogin ? "publicAuth.noAccount" : "publicAuth.hasAccount")}</span>
+    <Button asChild variant="link" size="sm" className="px-0">
+      <Link href={onLogin ? "/signup" : "/login"}>{t(onLogin ? "publicAuth.signupLink" : "signIn")}</Link>
+    </Button>
+  </div>;
+}
+
 function Failure({ error }: { error: Error | null }) {
   const t = useTranslations("publicAuth");
   const errors = useTranslations("errors");
@@ -134,7 +145,7 @@ export function PublicAuthStart({ mode }: { mode: "signup" | "reset" }) {
     mutation.mutate(result.data);
   }
 
-  return <Panel title={t(mode === "signup" ? "publicAuth.signup" : "publicAuth.reset")}>
+  return <Panel title={t(mode === "signup" ? "publicAuth.signupTitle" : "publicAuth.reset")}>
     {status.isPending && <p role="status">{t("checkingSession")}</p>}
     <Failure error={status.error} />
     {status.data?.enabled === false && <p>{t("publicAuth.closed")}</p>}
@@ -182,7 +193,7 @@ export function PublicAuthStart({ mode }: { mode: "signup" | "reset" }) {
       <div className="auth-divider">{t("authUi.or")}</div>
       <GoogleAuth />
     </>}
-    <BackToLogin />
+    {status.data?.enabled && mode === "signup" ? <AuthAccountPrompt mode="signup" /> : <BackToLogin />}
   </Panel>;
 }
 

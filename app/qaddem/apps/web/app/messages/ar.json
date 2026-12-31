@@ -12,6 +12,9 @@
   },
   "publicAuth": {
     "noAccount": "جديد في قدّم؟",
+    "hasAccount": "لديك حساب بالفعل؟",
+    "signupLink": "إنشاء حساب",
+    "signupTitle": "إنشاء حساب",
     "signup": "إنشاء حساب",
     "reset": "إعادة تعيين كلمة المرور",
     "forgot": "هل نسيت كلمة المرور؟",

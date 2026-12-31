@@ -16,7 +16,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { asError, clearSession, request, sessionKey } from "../api";
 import type { LoginInput, SessionLoginResponse } from "@qaddem/contracts";
-import { usePublicAuthStatus } from "../public-auth-ui";
+import { AuthAccountPrompt, usePublicAuthStatus } from "../public-auth-ui";
 import { GoogleAuth } from "../google-auth";
 import { Screen } from "../screen";
 import { SessionError, useSession } from "../session-ui";
@@ -92,10 +92,7 @@ export default function LoginPage() {
         </form>
         <div className="auth-divider">{t("authUi.or")}</div>
         <GoogleAuth />
-        {registration.data?.enabled && <div className="flex flex-wrap items-center justify-center gap-x-2 border-t border-border pt-3">
-          <span className="text-sm text-muted">{t("publicAuth.noAccount")}</span>
-          <Button asChild variant="link" size="sm" className="px-0"><Link href="/signup">{t("publicAuth.signup")}</Link></Button>
-        </div>}
+        {registration.data?.enabled && <AuthAccountPrompt mode="login" />}
       </div>
     </section>}
   </Screen>;
