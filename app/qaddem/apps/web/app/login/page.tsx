@@ -90,7 +90,10 @@ export default function LoginPage() {
         <div className="auth-divider">{t("authUi.or")}</div>
         <GoogleAuth />
         {registration.data?.enabled && <div className="mt-4 flex flex-wrap justify-between gap-2">
-          <Button asChild variant="link" className="px-0"><Link href="/signup">{t("publicAuth.signup")}</Link></Button>
+          <div className="flex flex-wrap items-center gap-x-2">
+            <span className="text-sm text-muted">{t("publicAuth.noAccount")}</span>
+            <Button asChild variant="link" className="px-0"><Link href="/signup">{t("publicAuth.signup")}</Link></Button>
+          </div>
           <Button asChild variant="link" className="px-0"><Link href="/reset-password">{t("publicAuth.forgot")}</Link></Button>
         </div>}
       </div>

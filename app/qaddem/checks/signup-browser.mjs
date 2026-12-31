@@ -79,14 +79,20 @@ try {
   const requirements = "#signup-password-rules";
 
   await size(1280, 880);
-  await send("Page.navigate", { url: origin + "/signup" });
-  await waitFor(`Boolean(document.querySelector("${password}"))`);
-  assert.equal(await has(confirmation), false);
-  assert.equal(await has(requirements), false);
-  assert.equal(await evaluate('document.querySelector(".auth-form form").querySelector("button:not([type=button])").textContent'), "Create account");
+  await send("Page.navigate", { url: origin + "/login" });
+  const signupLink = '.auth-form a[href="/signup"]';
+  await waitFor(`Boolean(document.querySelector(${JSON.stringify(signupLink)}))`);
+  assert.match(await evaluate('document.querySelector(".auth-form").innerText'), /Don’t have an account/);
   const googleButton = ".auth-form .google-button";
   const { enabled: googleEnabled } = await (await fetch(origin + "/api/auth/google/status")).json();
   await waitFor(`document.querySelector("${googleButton}")?.disabled === ${!googleEnabled}`);
+  await screenshot("pb1-after-sign-in");
+  await click(signupLink);
+  await waitFor(`location.pathname === "/signup" && Boolean(document.querySelector("${password}"))`);
+  await waitFor(`document.querySelector("${googleButton}")?.disabled === ${!googleEnabled}`);
+  assert.equal(await has(confirmation), false);
+  assert.equal(await has(requirements), false);
+  assert.equal(await evaluate('document.querySelector(".auth-form form").querySelector("button:not([type=button])").textContent'), "Create account");
   await screenshot("pb1-after-signup");
 
   if (googleEnabled) {
@@ -167,10 +173,10 @@ try {
   await submit();
   await waitFor('location.pathname === "/applications"');
   assert.equal(await evaluate('fetch("/api/auth/me").then(response => response.json()).then(owner => owner.email)'), email);
-  console.log("Verified the signup Google entry point, password guidance, automatic confirmation, and email verification in Chrome.");
+  console.log("Verified the signup link on sign-in, Google entry point, password guidance, automatic confirmation, and email verification in Chrome.");
 } finally {
   socket?.close();
   chrome.kill();
   await chromeExited;
-  await rm(profile, { recursive: true, force: true });
+  await rm(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
 }

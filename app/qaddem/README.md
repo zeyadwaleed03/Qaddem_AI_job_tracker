@@ -58,17 +58,17 @@ For public hosting, set the exact HTTPS PUBLIC_ORIGIN and register its matching 
 
 ## Local public beta rehearsal (PB1)
 
-Use synthetic accounts. From `app/qaddem`, start the loopback stack with Mailpit.
+Use synthetic accounts. From the repository root, start the loopback signup stack with Mailpit.
 
 ```sh
-QADDEM_LOCAL_BETA=1 docker compose -f docker-compose.dev.yaml --profile local-beta up --build --wait
+make app-beta
 ```
 
-Select **Create account** on the [sign-in page](http://localhost:3000/login), enter matching passwords, and copy the verification code from [Mailpit](http://localhost:8025). Choose **Continue with Google** on the signup page to start Google signup directly. Mailpit captures email-and-password signup and recovery codes. The Google callback creates or links an account directly for a matching eligible Gmail or verified Google Workspace identity. Use email and password for addresses hosted elsewhere. Mailpit stores the messages locally. Use the persistence suite for both Google branches with a fake provider. The optional live Google callback uses the Google settings above. Returning Google users sign in with their linked Google identity.
+Select **Create account** below **Don’t have an account?** on the [sign-in page](http://localhost:3000/login), enter matching passwords, and copy the verification code from [Mailpit](http://localhost:8025). Choose **Continue with Google** on the signup page to start Google signup directly. Mailpit captures email-and-password signup and recovery codes. The Google callback creates or links an account directly for a matching eligible Gmail or verified Google Workspace identity. Use email and password for addresses hosted elsewhere. Mailpit stores the messages locally. Use the persistence suite for both Google branches with a fake provider. The optional live Google callback uses the Google settings above. Returning Google users sign in with their linked Google identity.
 
 With Chrome installed, run `node checks/signup-browser.mjs` while the local beta stack and Mailpit are running. The check uses a fresh synthetic mailbox to exercise password guidance, confirmation, and email verification.
 
-The enrollment switch only works on an HTTP loopback origin. Turn it off by recreating core with `QADDEM_LOCAL_BETA=0`. Previously enrolled accounts can still sign in. Before any self-service accounts exist, the [rehearsed rollback](apps/core/prisma/rollbacks/202612290001_public_identity.sql) can restore private enrollment in a stopped, backed-up rehearsal database. The rollback refuses databases with self-service accounts. Use the enrollment switch to pause further account creation after rehearsal.
+Use `make app-beta` when starting or recreating the stack for signup. Plain Compose startup defaults to private access. The enrollment switch only works on an HTTP loopback origin. Turn it off by recreating core with `QADDEM_LOCAL_BETA=0`. Previously enrolled accounts can still sign in. Before any self-service accounts exist, the [rehearsed rollback](apps/core/prisma/rollbacks/202612290001_public_identity.sql) can restore private enrollment in a stopped, backed-up rehearsal database. The rollback refuses databases with self-service accounts. Use the enrollment switch to pause further account creation after rehearsal.
 
 ## PostgreSQL and migrations
 
