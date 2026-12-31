@@ -139,6 +139,7 @@
     "credentialsFormat": "Enter a valid email address and a password of 12–256 characters.",
     "credentials": "Email or password is incorrect.",
     "confirmation": "Password confirmation failed. Enter your current password and try again.",
+    "existingAccount": "An account already exists. Sign in to continue.",
     "googleDisabled": "Google sign-in is currently unavailable. Use password sign-in.",
     "invalid": "The request was invalid. Check your details and try again.",
     "unauthorized": "Authentication failed. Check your details or sign in again.",

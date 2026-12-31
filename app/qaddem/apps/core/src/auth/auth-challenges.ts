@@ -15,6 +15,7 @@ const resendDelay = 30_000;
 const ownerSelect = { id: true, email: true } as const;
 const codeHash = (token: string, code: string) => createHmac("sha256", token).update(code).digest("hex");
 const invalidChallenge = () => new UnauthorizedException("The code or request is invalid or expired. Start again or check your code.");
+const existingAccount = () => new ConflictException("An account already exists. Sign in to continue.");
 type ChallengeInput = Pick<AuthChallenge, "kind" | "email"> &
   Partial<Pick<AuthChallenge, "passwordHash">>;
 type SignedIn = { owner: SessionIdentity; cookie: string };
@@ -66,6 +67,8 @@ export class AuthChallenges {
     if (challenge.sends >= maxSends || (challenge.sentAt && now.getTime() - challenge.sentAt.getTime() < resendDelay)) {
       throw new HttpException("Please wait before requesting another code.", 429);
     }
+    const recovery = challenge.kind === "RESET";
+    if (!recovery) await this.requireNewEmail(challenge.email);
     const code = String(randomInt(1_000_000)).padStart(6, "0");
     const updated = await this.db.authChallenge.updateMany({
       where: { tokenHash: challenge.tokenHash, expiresAt: { gt: now }, attempts: { lt: maxAttempts },
@@ -74,10 +77,8 @@ export class AuthChallenges {
     });
     if (!updated.count) throw invalidChallenge();
 
-    const recovery = challenge.kind === "RESET";
     try {
-      if (recovery ? Boolean(challenge.passwordHash) :
-        !await this.db.owner.findUnique({ where: { email: challenge.email }, select: { id: true } })) {
+      if (!recovery || challenge.passwordHash) {
         await this.mail.sendCode(challenge.email, code, recovery ? "recovery" : "registration");
       }
     } catch (error) {
@@ -92,11 +93,19 @@ export class AuthChallenges {
     }
   }
 
+  private async requireNewEmail(email: string) {
+    if (await this.db.owner.findUnique({ where: { email }, select: { id: true } })) {
+      throw existingAccount();
+    }
+  }
+
   async register(input: RegistrationInput, request: RequestContext) {
     requireLocalBeta();
     if (input.password !== input.confirmPassword) throw new BadRequestException("Passwords do not match.");
+    const email = input.email.trim().toLowerCase();
+    await this.requireNewEmail(email);
     const pending = await this.start({
-      kind: "REGISTER", email: input.email.trim().toLowerCase(), passwordHash: await hashPassword(input.password),
+      kind: "REGISTER", email, passwordHash: await hashPassword(input.password),
     }, request);
     await this.send(pending.challenge, pending.token);
     return challengeCookie(pending.token);
@@ -149,7 +158,7 @@ export class AuthChallenges {
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        throw new ConflictException("An account already exists. Sign in to continue.");
+        throw existingAccount();
       }
       throw error;
     }

@@ -214,7 +214,22 @@ try {
   await submit();
   await waitFor('location.pathname === "/applications"');
   assert.equal(await evaluate('fetch("/api/auth/me").then(response => response.json()).then(owner => owner.email)'), email);
-  console.log("Verified sign-in alignment in English and Arabic, signup action order, Google entry, password guidance, confirmation, and email verification in Chrome.");
+  assert.ok(await evaluate('fetch("/api/auth/logout", { method: "POST" }).then(response => response.ok)'));
+  await click('button[aria-label="التبديل إلى الإنجليزية"]');
+  await waitFor('document.documentElement.dir === "ltr"');
+  await size(1280, 900);
+  await send("Page.navigate", { url: origin + "/signup" });
+  await waitFor(`location.pathname === "/signup" && Boolean(document.querySelector("${password}"))`);
+  await fill("#auth-email", email.toUpperCase());
+  await fill(password, signupPassword);
+  await fill(confirmation, signupPassword);
+  await submit();
+  await waitFor('document.querySelector(".auth-form [role=alert]")?.textContent === "An account already exists. Sign in to continue."');
+  assert.equal(await evaluate("location.pathname"), "/signup");
+  assert.equal(await has("#email-code"), false);
+  await waitFor(`document.querySelector("${googleButton}")?.disabled === ${!googleEnabled}`);
+  await screenshot("pb1-signup-existing-account");
+  console.log("Verified sign-in alignment in English and Arabic, signup, email verification, and existing-account rejection in Chrome.");
 } finally {
   socket?.close();
   chrome.kill();

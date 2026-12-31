@@ -68,6 +68,19 @@ async function verify() {
   const verifyCode = (code, challenge) => post("challenge/verify", { code }, challenge);
   const wrongCode = code => code === "000000" ? "111111" : "000000";
   const signupSubject = "Verify your Qaddem email";
+  const inboxCount = async () => (await (await fetch(mailpit + "/messages")).json()).messages.length;
+
+  async function assertDuplicateRegistration(email) {
+    const beforeMail = await inboxCount();
+    const beforeChallenges = await db.authChallenge.count();
+    const response = await register(email.toUpperCase());
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).message, "An account already exists. Sign in to continue.");
+    assert.deepEqual(response.headers.getSetCookie(), []);
+    assert.equal(await db.authChallenge.count(), beforeChallenges);
+    assert.equal(await inboxCount(), beforeMail);
+    assert.equal(await db.owner.count({ where: { email } }), 1);
+  }
 
   async function loginGoogle(key) {
     const start = await flow.start();
@@ -110,14 +123,7 @@ async function verify() {
     assert.equal(externalRegistered.status, 200);
     const externalOwner = await externalRegistered.json();
 
-    // The same normalized address cannot create a second owner or receive a
-    // second registration code once the account exists.
-    const duplicate = await register("PB1-HOSTED@gmail.com");
-    assert.equal(duplicate.status, 204);
-    assert.equal((await verifyCode(code, cookie(duplicate, "qaddem-challenge"))).status, 401);
-    assert.equal(await db.owner.count({ where: { email: identities.hosted.email } }), 1);
-
-    const inboxCount = async () => (await (await fetch(mailpit + "/messages")).json()).messages.length;
+    await assertDuplicateRegistration(identities.hosted.email);
     const beforeGoogle = await inboxCount();
 
     const hostedLinked = await loginGoogle("hosted");
@@ -142,6 +148,7 @@ async function verify() {
     assert.deepEqual(await (await get("google/link-status", googleOnlySession)).json(), { available: false });
     assert.equal((await db.owner.findUniqueOrThrow({ where: { id: googleOwner.id } })).passwordHash, null);
     assert.equal((await post("login", { email: googleOwner.email, password })).status, 401);
+    await assertDuplicateRegistration(googleOwner.email);
     identities.googleOnly.email = "pb1-new-address@gmail.com";
     const returnLogin = await loginGoogle("googleOnly");
     assert.deepEqual(await (await get("me", cookie(returnLogin, "qaddem"))).json(), googleOwner);
