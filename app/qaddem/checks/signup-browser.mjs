@@ -77,21 +77,49 @@ try {
   const password = "#new-password";
   const confirmation = "#confirm-password";
   const requirements = "#signup-password-rules";
+  const googleButton = ".auth-form .google-button";
+  const signupLink = '.auth-form a[href="/signup"]';
+  const forgotLink = '.auth-form a[href="/reset-password"]';
+  const assertBelow = async (lower, upper) => {
+    const [lowerTop, upperBottom] = await evaluate(`[
+      document.querySelector(${JSON.stringify(lower)}).getBoundingClientRect().top,
+      document.querySelector(${JSON.stringify(upper)}).getBoundingClientRect().bottom,
+    ]`);
+    assert.ok(lowerTop >= upperBottom, `${lower} should appear below ${upper}`);
+  };
+  const assertRecoveryAlignment = async (edge) => {
+    const difference = await evaluate(`Math.abs(
+      document.querySelector(${JSON.stringify(forgotLink)}).getBoundingClientRect().${edge}
+      - document.querySelector("#login-password").getBoundingClientRect().${edge}
+    )`);
+    assert.ok(difference < 1, `Recovery should align with the password input's ${edge} edge`);
+  };
 
   await size(1280, 880);
   await send("Page.navigate", { url: origin + "/login" });
-  const signupLink = '.auth-form a[href="/signup"]';
   await waitFor(`Boolean(document.querySelector(${JSON.stringify(signupLink)}))`);
-  assert.match(await evaluate('document.querySelector(".auth-form").innerText'), /Don’t have an account/);
-  const googleButton = ".auth-form .google-button";
+  assert.match(await evaluate('document.querySelector(".auth-form").lastElementChild.innerText'), /New to Qaddem\?/);
   const { enabled: googleEnabled } = await (await fetch(origin + "/api/auth/google/status")).json();
   await waitFor(`document.querySelector("${googleButton}")?.disabled === ${!googleEnabled}`);
+  await assertBelow(forgotLink, "#login-password");
+  await assertRecoveryAlignment("right");
+  await assertBelow(signupLink, googleButton);
   await screenshot("pb1-after-sign-in");
+  await size(360, 780);
+  await click('button[aria-label="Switch to Arabic"]');
+  await waitFor('document.documentElement.dir === "rtl"');
+  await assertBelow(forgotLink, "#login-password");
+  await assertRecoveryAlignment("left");
+  await assertBelow(signupLink, googleButton);
+  await click('button[aria-label="التبديل إلى الإنجليزية"]');
+  await waitFor('document.documentElement.dir === "ltr"');
+  await size(1280, 900);
   await click(signupLink);
   await waitFor(`location.pathname === "/signup" && Boolean(document.querySelector("${password}"))`);
   await waitFor(`document.querySelector("${googleButton}")?.disabled === ${!googleEnabled}`);
   assert.equal(await has(confirmation), false);
   assert.equal(await has(requirements), false);
+  await assertBelow(googleButton, ".auth-form form");
   assert.equal(await evaluate('document.querySelector(".auth-form form").querySelector("button:not([type=button])").textContent'), "Create account");
   await screenshot("pb1-after-signup");
 
@@ -132,6 +160,7 @@ try {
   await evaluate('document.querySelector("#auth-email").focus()');
   assert.equal(await has(requirements), true, "Show requirements after leaving a weak password");
   assert.equal(await has(confirmation), false);
+  await assertBelow(googleButton, ".auth-form form");
   await screenshot("pb1-signup-password-guidance");
 
   await fill(password, "A");
@@ -141,6 +170,7 @@ try {
   assert.equal(await has(requirements), false, "Clear guidance as soon as the password meets all rules");
   assert.equal(await has(confirmation), true, "Reveal confirmation as soon as the password is valid");
   assert.equal(await evaluate("document.activeElement.id"), "new-password");
+  await assertBelow(googleButton, ".auth-form form");
   await screenshot("pb1-signup-confirm-password");
 
   await fill(confirmation, "Different!1234");
@@ -173,7 +203,7 @@ try {
   await submit();
   await waitFor('location.pathname === "/applications"');
   assert.equal(await evaluate('fetch("/api/auth/me").then(response => response.json()).then(owner => owner.email)'), email);
-  console.log("Verified the signup link on sign-in, Google entry point, password guidance, automatic confirmation, and email verification in Chrome.");
+  console.log("Verified sign-in alignment in English and Arabic, signup action order, Google entry, password guidance, confirmation, and email verification in Chrome.");
 } finally {
   socket?.close();
   chrome.kill();

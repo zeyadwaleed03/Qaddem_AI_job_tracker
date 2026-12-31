@@ -83,18 +83,18 @@ export default function LoginPage() {
           <div className="grid gap-2">
             <Label htmlFor="login-password">{t("password")}</Label>
             <PasswordInput id="login-password" name="password" autoComplete="current-password" required />
+            {registration.data?.enabled && <Button asChild variant="link" size="sm" className="justify-self-end px-0">
+              <Link href="/reset-password">{t("publicAuth.forgot")}</Link>
+            </Button>}
           </div>
           {error && <Alert variant="destructive"><AlertDescription>{localizedError(error.value, "login", errors, locale)}</AlertDescription></Alert>}
           <Button type="submit" disabled={mutation.isPending} size="lg"><LogIn aria-hidden="true" className="rtl:rotate-180" />{mutation.isPending ? t("signingIn") : t("signIn")}</Button>
         </form>
         <div className="auth-divider">{t("authUi.or")}</div>
         <GoogleAuth />
-        {registration.data?.enabled && <div className="mt-4 flex flex-wrap justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-x-2">
-            <span className="text-sm text-muted">{t("publicAuth.noAccount")}</span>
-            <Button asChild variant="link" className="px-0"><Link href="/signup">{t("publicAuth.signup")}</Link></Button>
-          </div>
-          <Button asChild variant="link" className="px-0"><Link href="/reset-password">{t("publicAuth.forgot")}</Link></Button>
+        {registration.data?.enabled && <div className="flex flex-wrap items-center justify-center gap-x-2 border-t border-border pt-3">
+          <span className="text-sm text-muted">{t("publicAuth.noAccount")}</span>
+          <Button asChild variant="link" size="sm" className="px-0"><Link href="/signup">{t("publicAuth.signup")}</Link></Button>
         </div>}
       </div>
     </section>}

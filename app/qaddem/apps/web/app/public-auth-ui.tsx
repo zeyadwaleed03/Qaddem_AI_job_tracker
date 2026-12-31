@@ -138,10 +138,6 @@ export function PublicAuthStart({ mode }: { mode: "signup" | "reset" }) {
     {status.isPending && <p role="status">{t("checkingSession")}</p>}
     <Failure error={status.error} />
     {status.data?.enabled === false && <p>{t("publicAuth.closed")}</p>}
-    {status.data?.enabled && mode === "signup" && <>
-      <GoogleAuth />
-      <div className="auth-divider">{t("authUi.or")}</div>
-    </>}
     {status.data?.enabled && <form onSubmit={submit} className="grid gap-5" aria-busy={mutation.isPending}>
       <div className="grid gap-2">
         <Label htmlFor="auth-email">{t("email")}</Label>
@@ -182,6 +178,10 @@ export function PublicAuthStart({ mode }: { mode: "signup" | "reset" }) {
       {!problem && !showRules && <Failure error={mutation.error} />}
       <Button disabled={mutation.isPending}>{t(mode === "signup" ? "publicAuth.signup" : "publicAuth.sendCode")}</Button>
     </form>}
+    {status.data?.enabled && mode === "signup" && <>
+      <div className="auth-divider">{t("authUi.or")}</div>
+      <GoogleAuth />
+    </>}
     <BackToLogin />
   </Panel>;
 }

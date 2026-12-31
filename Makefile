@@ -10,7 +10,7 @@ help:
 		'  make lint           Run the configured pre-commit hooks' \
 		'  make terraform-fmt  Check Terraform formatting' \
 		'  make app-build      Build the local Qaddem containers' \
-		'  make app-beta       Start local Qaddem signup and Mailpit' \
+		'  make app-beta       Build and start local Qaddem signup and Mailpit' \
 		'  make test-vm-isolation  Check VM deployment isolation' \
 		'  make compose-config Validate the Compose configuration without starting services'
 
@@ -24,7 +24,7 @@ app-build:
 	docker compose --file app/qaddem/docker-compose.dev.yaml build
 
 app-beta:
-	cd app/qaddem && QADDEM_LOCAL_BETA=1 docker compose --file docker-compose.dev.yaml --profile local-beta up --wait
+	cd app/qaddem && QADDEM_LOCAL_BETA=1 docker compose --file docker-compose.dev.yaml --profile local-beta up --build --wait
 
 test-vm-isolation:
 	python3 vm-track/tests/test_isolation.py

@@ -11,7 +11,7 @@
     "documents": "Documents"
   },
   "publicAuth": {
-    "noAccount": "Don’t have an account?",
+    "noAccount": "New to Qaddem?",
     "signup": "Create account",
     "reset": "Reset your password",
     "forgot": "Forgot password?",
