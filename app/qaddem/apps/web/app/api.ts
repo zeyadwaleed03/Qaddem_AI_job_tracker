@@ -48,6 +48,9 @@ export const previewKey = ["preview"] as const;
 export const jobsKey = ["jobs"] as const;
 export const documentsKey = ["documents"] as const;
 export const applicationsKey = ["applications"] as const;
+export const publicAuthStatusKey = ["public-auth-status"] as const;
+export const authChallengeKey = ["auth-challenge"] as const;
+export const googleLinkStatusKey = ["google-link-status"] as const;
 export const googleStatusKey = ["google-status"] as const;
 export const matchesKey = ["matches"] as const;
 
@@ -82,11 +85,15 @@ export async function clearSession(client: QueryClient) {
   await client.cancelQueries({ queryKey: documentsKey });
   await client.cancelQueries({ queryKey: jobsKey });
   await client.cancelQueries({ queryKey: matchesKey });
+  await client.cancelQueries({ queryKey: googleLinkStatusKey });
+  await client.cancelQueries({ queryKey: authChallengeKey });
   client.removeQueries({ queryKey: onboardingKey });
   client.removeQueries({ queryKey: previewKey });
   client.removeQueries({ queryKey: applicationsKey });
   client.removeQueries({ queryKey: documentsKey });
   client.removeQueries({ queryKey: jobsKey });
   client.removeQueries({ queryKey: matchesKey });
+  client.removeQueries({ queryKey: googleLinkStatusKey });
+  client.removeQueries({ queryKey: authChallengeKey });
   client.setQueryData(sessionKey, null);
 }

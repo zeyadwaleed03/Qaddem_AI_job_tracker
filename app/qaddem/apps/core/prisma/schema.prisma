@@ -76,9 +76,9 @@ model StageChange {
 
 model Owner {
   id                  String          @id @default(uuid()) @db.Uuid
-  singleton           Int             @unique @default(1)
+  singleton           Int?            @unique
   email               String          @unique
-  passwordHash        String
+  passwordHash        String?
   onboardingCompleted Boolean         @default(false)
   sessions            Session[]
   googleIdentity      GoogleIdentity?
@@ -106,7 +106,33 @@ model OAuthAttempt {
   verifier        String
   nonce           String
   linkSessionHash String?
+  linkPasswordHash String?
   expiresAt       DateTime
+
+  @@index([expiresAt])
+}
+
+enum AuthChallengeKind {
+  REGISTER
+  RESET
+  GOOGLE_CREATE
+  GOOGLE_CREATE_CODE
+  GOOGLE_LINK
+  GOOGLE_LINK_PASSWORD
+}
+
+model AuthChallenge {
+  tokenHash         String @id
+  kind              AuthChallengeKind
+  email             String
+  passwordHash      String?
+  googleSubject     String?
+  requiresEmailCode Boolean @default(false)
+  codeDigest        String?
+  attempts          Int @default(0)
+  sends             Int @default(0)
+  sentAt            DateTime?
+  expiresAt         DateTime
 
   @@index([expiresAt])
 }

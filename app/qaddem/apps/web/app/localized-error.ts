@@ -16,6 +16,7 @@ export function localizedError(error: Error, fallback: ErrorContext, t: Translat
     case "Your session is invalid or expired. Sign in again.": return t("expired");
     case "Enter a valid email address and a password of 12–256 characters.": return t("credentialsFormat");
     case "Email or password is incorrect.": return t("credentials");
+    case "An account already exists. Sign in to continue.": return t("existingAccount");
     case "Password confirmation failed. Enter your current password and try again.": return t("confirmation");
     case "Google sign-in is currently unavailable. Use password sign-in.": return t("googleDisabled");
   }

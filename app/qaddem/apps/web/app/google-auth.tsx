@@ -3,15 +3,14 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { PasswordInput } from "@/components/password-input";
 
 import { useLocale, useTranslations } from "next-intl";
 import { localizedError } from "./localized-error";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
-import type { GoogleStatusResponse, GoogleAuthorizationResponse, GoogleLinkInput } from "@qaddem/contracts";
-import { asError, googleStatusKey, request } from "./api";
+import { useEffect, useState } from "react";
+import type { GoogleStatusResponse, GoogleAuthorizationResponse } from "@qaddem/contracts";
+import { asError, googleLinkStatusKey, googleStatusKey, request } from "./api";
+import { publicAuthApi } from "./public-auth-api";
 
 function GoogleMark() {
   return <svg className="google-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
@@ -26,56 +25,63 @@ export function GoogleAuth({ link = false }: { link?: boolean }) {
   const t = useTranslations();
   const errors = useTranslations("errors");
   const locale = useLocale();
-  const [error, setError] = useState<{ value: Error } | "callback" | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const [callback, setCallback] = useState<"failed" | "linked" | "unsupported-email" | null>(null);
   const google = useQuery({
     queryKey: googleStatusKey,
     queryFn: ({ signal }) => request<GoogleStatusResponse>("auth/google/status", { signal }),
   });
+  const eligibility = useQuery({
+    queryKey: googleLinkStatusKey,
+    queryFn: ({ signal }) => publicAuthApi.linkStatus(signal),
+    enabled: link,
+    staleTime: 0,
+  });
   const mutation = useMutation({
-    mutationFn: (password?: FormDataEntryValue | null) => request<GoogleAuthorizationResponse>(link ? "auth/google/link" : "auth/google/start", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(link ? { password: String(password ?? "") } satisfies GoogleLinkInput : {}),
-    }),
+    mutationFn: () => request<GoogleAuthorizationResponse>(link ? "auth/google/link" : "auth/google/start", { method: "POST" }),
   });
 
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (url.searchParams.get("google") === "failed") {
-      setError("callback");
+    const result = url.searchParams.get("google");
+    if (result === "failed" || result === "linked" || result === "unsupported-email") {
+      setCallback(result);
       url.searchParams.delete("google");
       window.history.replaceState(null, "", url.pathname + url.search);
     }
   }, []);
 
-  async function start(password?: FormDataEntryValue | null) {
+  async function start() {
     setError(null);
+    setCallback(null);
     try {
-      const result = await mutation.mutateAsync(password);
+      const result = await mutation.mutateAsync();
       window.location.assign(result.url);
     } catch (error) {
-      setError({ value: asError(error) });
+      setError(asError(error));
     } finally {
       mutation.reset();
     }
   }
 
-  function confirm(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const password = new FormData(form).get("password");
-    form.reset();
-    void start(password);
-  }
+  if (link && callback === "linked") return <Alert><AlertDescription>{t("googleLinked")}</AlertDescription></Alert>;
+  if (link && eligibility.data?.available === false) return null;
+  if (link && eligibility.isError) return <Alert variant="destructive">
+    <AlertDescription>{localizedError(eligibility.error, "googleStatus", errors, locale)}</AlertDescription>
+  </Alert>;
+  if (link && !eligibility.data) return <p role="status">{t("googleChecking")}</p>;
 
   const disabled = google.data?.enabled !== true || google.isError || mutation.isPending;
   return <section className="google-auth">
-    {link ? <form onSubmit={confirm}>
-      <div className="mb-4 grid gap-2"><Label htmlFor="google-password">{t("googleConfirm")}</Label><PasswordInput id="google-password" name="password" autoComplete="current-password" required disabled={disabled} /></div>
-      <Button variant="outline" className="google-button" disabled={disabled}><GoogleMark />{t("googleLink")}</Button>
-    </form> : <Button type="button" variant="outline" size="lg" className="google-button" disabled={disabled} onClick={() => void start()}><GoogleMark />{mutation.isPending ? t("authUi.googleStarting") : t("googleContinue")}</Button>}
+    <Button type="button" variant="outline" size="lg" className="google-button" disabled={disabled} onClick={() => void start()}>
+      <GoogleMark />{t(mutation.isPending ? "authUi.googleStarting" : link ? "googleLink" : "googleContinue")}
+    </Button>
     {google.isPending && <p role="status">{t("googleChecking")}</p>}
     {google.data?.enabled === false && <p className="muted">{t("googleUnavailable")}</p>}
     {google.isError && <Alert variant="destructive" className="mt-4"><AlertDescription>{localizedError(google.error, "googleStatus", errors, locale)}</AlertDescription></Alert>}
-    {error && <Alert variant="destructive" className="mt-4"><AlertDescription>{error === "callback" ? t("googleFailed") : localizedError(error.value, "googleStart", errors, locale)}</AlertDescription></Alert>}
+    {callback === "unsupported-email" && <Alert className="mt-4"><AlertDescription>{t("googleUnsupportedEmail")}</AlertDescription></Alert>}
+    {(error || callback === "failed") && <Alert variant="destructive" className="mt-4">
+      <AlertDescription>{error ? localizedError(error, "googleStart", errors, locale) : t("googleFailed")}</AlertDescription>
+    </Alert>}
   </section>;
 }
