@@ -64,7 +64,7 @@ Use synthetic accounts. From `app/qaddem`, start the loopback stack with Mailpit
 QADDEM_LOCAL_BETA=1 docker compose -f docker-compose.dev.yaml --profile local-beta up --build --wait
 ```
 
-Select **Create account** on the [sign-in page](http://localhost:3000/login), enter matching passwords, and copy the verification code from [Mailpit](http://localhost:8025). Choose **Continue with Google** on the signup page to start Google signup directly. The same inbox captures password reset codes and Google signup codes for verified emails that Google does not host. Mailpit stores the messages locally. Use the persistence suite for both Google branches with a fake provider. The optional live Google callback uses the Google settings above.
+Select **Create account** on the [sign-in page](http://localhost:3000/login), enter matching passwords, and copy the verification code from [Mailpit](http://localhost:8025). Choose **Continue with Google** on the signup page to start Google signup directly. The same inbox captures password reset codes and the codes required for every first-time Google signup and signed-out Google link. Mailpit stores the messages locally. Use the persistence suite for both Google branches with a fake provider. The optional live Google callback uses the Google settings above. Returning Google users sign in with their linked Google identity.
 
 With Chrome installed, run `node checks/signup-browser.mjs` while the local beta stack and Mailpit are running. The check uses a fresh synthetic mailbox to exercise password guidance, confirmation, and email verification.
 

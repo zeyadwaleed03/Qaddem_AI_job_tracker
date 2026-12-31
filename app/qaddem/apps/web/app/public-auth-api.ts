@@ -1,10 +1,10 @@
 import {
-  authChallengeSchema, googleConfirmResponseSchema, googleLinkStatusSchema, publicAuthStatusSchema, sessionIdentitySchema,
-  type EmailCodeInput, type GoogleConfirmInput, type RegistrationInput, type ResetPasswordInput, type ResetStartInput,
+  authChallengeSchema, googleLinkStatusSchema, publicAuthStatusSchema, sessionIdentitySchema,
+  type EmailCodeInput, type RegistrationInput, type ResetPasswordInput, type ResetStartInput,
 } from "@qaddem/contracts";
 import { request } from "./api";
 
-function post(path: string, body: RegistrationInput | ResetStartInput | ResetPasswordInput | EmailCodeInput | GoogleConfirmInput = {}) {
+function post(path: string, body?: RegistrationInput | ResetStartInput | ResetPasswordInput | EmailCodeInput) {
   return request<unknown>("auth/" + path, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
@@ -19,5 +19,5 @@ export const publicAuthApi = {
   resetFinish: (input: ResetPasswordInput) => post("reset/finish", input),
   resend: () => post("challenge/resend"),
   verify: async (input: EmailCodeInput) => sessionIdentitySchema.parse(await post("challenge/verify", input)),
-  confirmGoogle: async (input: GoogleConfirmInput) => googleConfirmResponseSchema.parse(await post("google/confirm", input)),
+  confirmGoogle: () => post("google/confirm"),
 };

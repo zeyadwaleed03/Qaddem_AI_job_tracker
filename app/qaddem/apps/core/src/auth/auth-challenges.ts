@@ -1,11 +1,11 @@
 import { BadRequestException, ConflictException, HttpException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import type { AuthChallengeStatus, GoogleConfirmInput, RegistrationInput, ResetPasswordInput, SessionIdentity } from "@qaddem/contracts";
+import type { AuthChallengeStatus, RegistrationInput, ResetPasswordInput, SessionIdentity } from "@qaddem/contracts";
 import { Database } from "../database";
 import { Prisma, type AuthChallenge } from "../generated/prisma/client";
 import type { GoogleIdentity } from "./google";
 import { LocalMail, requireLocalBeta } from "./local-mail";
-import { hashPassword, verifyPassword } from "./password";
+import { hashPassword } from "./password";
 import { authCookie, publicOrigin, readTokenCookie, RequestContext, tokenHash, writeSession } from "./session";
 
 const lifetime = 15 * 60;
@@ -17,7 +17,7 @@ const ownerSelect = { id: true, email: true } as const;
 const codeHash = (token: string, code: string) => createHmac("sha256", token).update(code).digest("hex");
 const invalidChallenge = () => new UnauthorizedException("The code or request is invalid or expired. Start again or check your code.");
 type ChallengeInput = Pick<AuthChallenge, "kind" | "email"> &
-  Partial<Pick<AuthChallenge, "passwordHash" | "googleSubject" | "requiresEmailCode">>;
+  Partial<Pick<AuthChallenge, "passwordHash" | "googleSubject">>;
 type SignedIn = { owner: SessionIdentity; cookie: string };
 
 export const challengeCookie = (value: string, age = lifetime) => authCookie(cookieName, value, age);
@@ -40,8 +40,9 @@ export class AuthChallenges {
   }
 
   async status(request: RequestContext): Promise<AuthChallengeStatus> {
-    const { kind, email, requiresEmailCode } = await this.read(this.getToken(request));
-    return { kind, email, requiresEmailCode };
+    const { kind, email, codeDigest } = await this.read(this.getToken(request));
+    if (kind === "GOOGLE_LINK_PASSWORD") throw invalidChallenge();
+    return { kind, email, awaitingGoogleApproval: kind === "GOOGLE_CREATE" || (kind === "GOOGLE_LINK" && !codeDigest) };
   }
 
   private async start(input: ChallengeInput, request: RequestContext) {
@@ -78,7 +79,7 @@ export class AuthChallenges {
     try {
       if (recovery ? Boolean(challenge.passwordHash) :
         kind !== "REGISTER" || !await this.db.owner.findUnique({ where: { email: challenge.email }, select: { id: true } })) {
-        await this.mail.sendCode(challenge.email, code, recovery);
+        await this.mail.sendCode(challenge.email, code, recovery ? "recovery" : kind === "GOOGLE_LINK" ? "link" : "registration");
       }
     } catch (error) {
       // A recovery response must not reveal which addresses have a password.
@@ -124,10 +125,10 @@ export class AuthChallenges {
     });
     if (owner && (!owner.passwordHash || owner.googleIdentity)) throw new UnauthorizedException();
     const pending = await this.start({
-      kind: owner ? (identity.mailboxVerifiedByGoogle ? "GOOGLE_LINK" : "GOOGLE_LINK_PASSWORD") : "GOOGLE_CREATE",
+      kind: owner ? "GOOGLE_LINK" : "GOOGLE_CREATE",
       email: identity.email,
       googleSubject: identity.subject,
-      requiresEmailCode: !owner && !identity.mailboxVerifiedByGoogle,
+      passwordHash: owner?.passwordHash,
     }, request);
     return challengeCookie(pending.token);
   }
@@ -175,9 +176,12 @@ export class AuthChallenges {
   async verify(code: string, request: RequestContext) {
     const token = this.getToken(request);
     const challenge = await this.read(token);
-    if (challenge.kind !== "REGISTER" && challenge.kind !== "GOOGLE_CREATE_CODE") throw invalidChallenge();
+    if (challenge.kind !== "REGISTER" && challenge.kind !== "GOOGLE_CREATE_CODE" && challenge.kind !== "GOOGLE_LINK") {
+      throw invalidChallenge();
+    }
+    if (!challenge.codeDigest) throw invalidChallenge();
     await this.checkCode(challenge, token, code);
-    return this.create(challenge, request);
+    return challenge.kind === "GOOGLE_LINK" ? this.linkGoogle(challenge, request) : this.create(challenge, request);
   }
 
   async finishReset(input: ResetPasswordInput, request: RequestContext) {
@@ -198,36 +202,29 @@ export class AuthChallenges {
     });
   }
 
-  async confirmGoogle(input: GoogleConfirmInput, request: RequestContext): Promise<SignedIn | null> {
+  async confirmGoogle(request: RequestContext) {
     const token = this.getToken(request);
     const challenge = await this.read(token);
     if (challenge.kind === "GOOGLE_CREATE") {
-      if (!challenge.requiresEmailCode) return this.create(challenge, request);
       await this.send(challenge, token, "GOOGLE_CREATE_CODE");
-      return null;
+      return;
     }
+    if (challenge.kind !== "GOOGLE_LINK" || challenge.codeDigest || !challenge.passwordHash) throw invalidChallenge();
+    await this.send(challenge, token);
+  }
 
-    const subject = challenge.googleSubject;
-    if (!subject || (challenge.kind !== "GOOGLE_LINK" && challenge.kind !== "GOOGLE_LINK_PASSWORD")) throw invalidChallenge();
-    const owner = await this.db.owner.findUnique({
-      where: { email: challenge.email }, include: { googleIdentity: true },
-    });
-    if (!owner?.passwordHash || owner.googleIdentity) throw invalidChallenge();
-    if (challenge.kind === "GOOGLE_LINK_PASSWORD" &&
-      (!input.password || !await verifyPassword(input.password, owner.passwordHash))) {
-      await this.db.authChallenge.updateMany({ where: { tokenHash: challenge.tokenHash, attempts: { lt: maxAttempts } },
-        data: { attempts: { increment: 1 } } });
-      throw new UnauthorizedException("Password confirmation failed. Enter your current password and try again.");
-    }
+  private async linkGoogle(challenge: AuthChallenge, request: RequestContext): Promise<SignedIn> {
+    const { googleSubject, email, passwordHash } = challenge;
+    if (!googleSubject || !passwordHash) throw invalidChallenge();
     try {
       return await this.db.$transaction(async tx => {
         await this.consume(tx, challenge);
-        const locked = await tx.$queryRaw<{ id: string }[]>`
-          SELECT "id" FROM "Owner" WHERE "id" = ${owner.id}::uuid
-            AND "passwordHash" = ${owner.passwordHash} FOR UPDATE`;
-        if (!locked.length) throw invalidChallenge();
-        await tx.googleIdentity.create({ data: { ownerId: owner.id, subject } });
-        return { owner: { id: owner.id, email: owner.email }, cookie: await writeSession(tx, owner.id, request) };
+        const [owner] = await tx.$queryRaw<SessionIdentity[]>`
+          SELECT "id", "email" FROM "Owner" WHERE "email" = ${email}
+            AND "passwordHash" = ${passwordHash} FOR UPDATE`;
+        if (!owner) throw invalidChallenge();
+        await tx.googleIdentity.create({ data: { ownerId: owner.id, subject: googleSubject } });
+        return { owner, cookie: await writeSession(tx, owner.id, request) };
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw invalidChallenge();

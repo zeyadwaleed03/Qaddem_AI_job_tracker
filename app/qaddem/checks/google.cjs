@@ -31,11 +31,11 @@ async function verifyProviderContract() {
       return { getPayload: () => payload };
     };
     assert.deepEqual(await provider.exchange("code", "verifier", "nonce"), {
-      subject: "subject", email: "owner@example.test", mailboxVerifiedByGoogle: false,
+      subject: "subject", email: "owner@example.test",
     });
     for (const verified of [{ email: "owner@gmail.com" }, { email: "owner@example.test", hd: "example.test" }]) {
       payload = { ...payload, ...verified };
-      assert.equal((await provider.exchange("code", "verifier", "nonce")).mailboxVerifiedByGoogle, true);
+      assert.equal((await provider.exchange("code", "verifier", "nonce")).email, verified.email);
     }
     payload = { ...payload, email_verified: false };
     await assert.rejects(provider.exchange("code", "verifier", "nonce"));
@@ -65,8 +65,8 @@ async function verify() {
     const expected = require("node:crypto").createHash("sha256").update(verifier).digest("base64url");
     assert.equal(expected, attempts.get(nonce));
     if (code === "bad") throw new Error("Provider rejected code");
-    if (code === "unlisted") return { subject: "unlisted", email: "other@example.test", mailboxVerifiedByGoogle: false };
-    return { subject: code === "other-subject" ? "other" : "google-owner", email: "owner@example.test", mailboxVerifiedByGoogle: false };
+    if (code === "unlisted") return { subject: "unlisted", email: "other@example.test" };
+    return { subject: code === "other-subject" ? "other" : "google-owner", email: "owner@example.test" };
   };
   await app.listen(0, "127.0.0.1");
   const base = await app.getUrl();

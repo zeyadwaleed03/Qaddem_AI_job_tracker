@@ -1,7 +1,7 @@
-import { IsEmail, IsString, Length, Matches, MaxLength, ValidateIf } from "class-validator";
+import { IsEmail, IsString, Length, Matches, MaxLength } from "class-validator";
 import {
   passwordComposition, passwordMaximum, passwordMinimum,
-  type LoginInput, type GoogleLinkInput, type EmailCodeInput, type GoogleConfirmInput,
+  type LoginInput, type GoogleLinkInput, type EmailCodeInput,
   type RegistrationInput, type ResetPasswordInput, type ResetStartInput,
 } from "@qaddem/contracts";
 
@@ -54,11 +54,4 @@ export class ResetPasswordDto extends NewPasswordDto implements ResetPasswordInp
   @IsString()
   @Matches(/^\d{6}$/)
   code!: string;
-}
-
-export class GoogleConfirmDto implements GoogleConfirmInput {
-  @ValidateIf((_object: GoogleConfirmDto, value: unknown) => value !== undefined)
-  @IsString()
-  @Length(1, passwordMaximum)
-  password?: string;
 }

@@ -33,11 +33,6 @@ export type ResetStartInput = z.infer<typeof resetStartInputSchema>;
 export const resetPasswordInputSchema = z.object({ code, password: newPasswordSchema }).strict();
 export type ResetPasswordInput = z.infer<typeof resetPasswordInputSchema>;
 
-export const googleConfirmInputSchema = z.object({
-  password: z.string().min(1).max(passwordMaximum).optional(),
-}).strict();
-export type GoogleConfirmInput = z.infer<typeof googleConfirmInputSchema>;
-
 export const sessionIdentitySchema = z.object({ id: z.uuid(), email });
 export const publicAuthStatusSchema = z.object({ enabled: z.boolean() });
 export type PublicAuthStatus = z.infer<typeof publicAuthStatusSchema>;
@@ -46,14 +41,8 @@ export const googleLinkStatusSchema = z.object({ available: z.boolean() });
 export type GoogleLinkStatus = z.infer<typeof googleLinkStatusSchema>;
 
 export const authChallengeSchema = z.object({
-  kind: z.enum(["REGISTER", "RESET", "GOOGLE_CREATE", "GOOGLE_CREATE_CODE", "GOOGLE_LINK", "GOOGLE_LINK_PASSWORD"]),
+  kind: z.enum(["REGISTER", "RESET", "GOOGLE_CREATE", "GOOGLE_CREATE_CODE", "GOOGLE_LINK"]),
   email,
-  requiresEmailCode: z.boolean(),
+  awaitingGoogleApproval: z.boolean(),
 });
 export type AuthChallengeStatus = z.infer<typeof authChallengeSchema>;
-
-export const googleConfirmResponseSchema = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("verify-email") }),
-  z.object({ status: z.literal("signed-in"), owner: sessionIdentitySchema }),
-]);
-export type GoogleConfirmResponse = z.infer<typeof googleConfirmResponseSchema>;

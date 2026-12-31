@@ -5,7 +5,6 @@ import { publicOrigin } from "./session";
 export interface GoogleIdentity {
   subject: string;
   email: string;
-  mailboxVerifiedByGoogle: boolean;
 }
 
 @Injectable()
@@ -49,11 +48,6 @@ export class GoogleProvider {
     if (!payload?.sub || !payload.email || payload.email_verified !== true || payload.nonce !== nonce) {
       throw new UnauthorizedException();
     }
-    const email = payload.email.trim().toLowerCase();
-    return {
-      subject: payload.sub,
-      email,
-      mailboxVerifiedByGoogle: email.endsWith("@gmail.com") || Boolean(payload.hd),
-    };
+    return { subject: payload.sub, email: payload.email.trim().toLowerCase() };
   }
 }

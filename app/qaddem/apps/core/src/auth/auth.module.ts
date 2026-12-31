@@ -7,10 +7,10 @@ import { publicOrigin, RequestContext, sessionCookie, sessionToken, tokenHash, w
 import { GoogleProvider } from "./google";
 import { GoogleFlow, stateCookie } from "./google-flow";
 
-import { LoginDto, GoogleLinkDto, RegistrationDto, EmailCodeDto, ResetStartDto, ResetPasswordDto, GoogleConfirmDto } from "./dto/auth.dto";
+import { LoginDto, GoogleLinkDto, RegistrationDto, EmailCodeDto, ResetStartDto, ResetPasswordDto } from "./dto/auth.dto";
 import { AuthChallenges, challengeCookie } from "./auth-challenges";
 import { LocalMail, localBetaEnabled, requireLocalBeta } from "./local-mail";
-import type { SessionLoginResponse, GoogleStatusResponse, GoogleAuthorizationResponse, SessionIdentity, OnboardingStatus, AuthChallengeStatus, GoogleConfirmResponse, GoogleLinkStatus, PublicAuthStatus } from "@qaddem/contracts";
+import type { SessionLoginResponse, GoogleStatusResponse, GoogleAuthorizationResponse, SessionIdentity, OnboardingStatus, AuthChallengeStatus, GoogleLinkStatus, PublicAuthStatus } from "@qaddem/contracts";
 
 export const Public = () => SetMetadata("public", true);
 
@@ -165,14 +165,10 @@ class AuthController {
 
   @Public()
   @Post("google/confirm")
-  @HttpCode(200)
-  async googleConfirm(@Body() body: GoogleConfirmDto, @Req() request: RequestContext,
-    @Res({ passthrough: true }) response: CookieResponse): Promise<GoogleConfirmResponse> {
+  @HttpCode(204)
+  async googleConfirm(@Req() request: RequestContext) {
     this.mailLimiter.consume();
-    const result = await this.challenges.confirmGoogle(body, request);
-    if (!result) return { status: "verify-email" };
-    response.setHeader("Set-Cookie", [challengeCookie("", 0), result.cookie]);
-    return { status: "signed-in", owner: result.owner };
+    await this.challenges.confirmGoogle(request);
   }
 
   @Public()

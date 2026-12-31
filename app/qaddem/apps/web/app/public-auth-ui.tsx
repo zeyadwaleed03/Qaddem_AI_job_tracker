@@ -200,7 +200,7 @@ export function PublicAuthVerify() {
     <Failure error={challenge.error} />
     <BackToLogin />
   </Panel>;
-  return <ChallengeForm key={challenge.data.kind} challenge={challenge.data} />;
+  return <ChallengeForm key={challenge.data.kind + String(challenge.data.awaitingGoogleApproval)} challenge={challenge.data} />;
 }
 
 function ChallengeForm({ challenge }: { challenge: AuthChallengeStatus }) {
@@ -209,19 +209,20 @@ function ChallengeForm({ challenge }: { challenge: AuthChallengeStatus }) {
   const client = useQueryClient();
   const [validationError, setValidationError] = useState(false);
   const [resent, setResent] = useState(false);
-  const { kind, email, requiresEmailCode } = challenge;
-  const linking = kind === "GOOGLE_LINK" || kind === "GOOGLE_LINK_PASSWORD";
-  const google = kind === "GOOGLE_CREATE" || linking;
+  const { kind, email, awaitingGoogleApproval } = challenge;
+  const linking = kind === "GOOGLE_LINK";
+  const googleSignup = kind === "GOOGLE_CREATE" || kind === "GOOGLE_CREATE_CODE";
   const reset = kind === "RESET";
-  const title = linking ? "linkTitle" : google ? "googleCreate" : reset ? "reset" : "verify";
-  const prompt = linking ? "linkPrompt" : google ? (requiresEmailCode ? "googleCodePrompt" : "googleCreatePrompt")
+  const title = linking ? "linkTitle" : googleSignup ? "googleCreate" : reset ? "reset" : "verify";
+  const prompt = awaitingGoogleApproval ? (linking ? "linkPrompt" : "googleCodePrompt")
     : reset ? "resetPrompt" : "verifyPrompt";
 
   const finish = useMutation({
     gcTime: 0,
     mutationFn: async (fields: { code: string; password: string }) => {
-      if (google) {
-        return publicAuthApi.confirmGoogle(kind === "GOOGLE_LINK_PASSWORD" ? { password: fields.password } : {});
+      if (awaitingGoogleApproval) {
+        await publicAuthApi.confirmGoogle();
+        return { status: "verify-email" } as const;
       }
       if (reset) {
         await publicAuthApi.resetFinish(fields);
@@ -257,24 +258,20 @@ function ChallengeForm({ challenge }: { challenge: AuthChallengeStatus }) {
   return <Panel title={t(`publicAuth.${title}`)}>
     <form onSubmit={submit} className="grid gap-5" aria-busy={finish.isPending || resend.isPending}>
       <p className="wrap-anywhere">{t(`publicAuth.${prompt}`, { email: "\u2068" + email + "\u2069" })}</p>
-      {!google && <div className="grid gap-2">
+      {!awaitingGoogleApproval && <div className="grid gap-2">
         <Label htmlFor="email-code">{t("publicAuth.code")}</Label>
         <Input id="email-code" name="code" dir="ltr" inputMode="numeric" autoComplete="one-time-code"
           pattern="[0-9]{6}" maxLength={6} required />
       </div>}
       {reset && <NewPassword />}
-      {kind === "GOOGLE_LINK_PASSWORD" && <div className="grid gap-2">
-        <Label htmlFor="link-password">{t("password")}</Label>
-        <PasswordInput id="link-password" name="password" autoComplete="current-password" maxLength={passwordMaximum} required />
-      </div>}
       {validationError && <Alert variant="destructive"><AlertDescription>{t("publicAuth.passwordRules")}</AlertDescription></Alert>}
       <Failure error={finish.error ?? resend.error} />
       {resent && !resend.error && <p role="status">{t(reset ? "publicAuth.resetResent" : "publicAuth.resent")}</p>}
       <Button disabled={finish.isPending || resend.isPending}>
-        {t(linking ? "publicAuth.linkAndSignIn" : google && !requiresEmailCode ? "publicAuth.createAndSignIn"
-          : google ? "publicAuth.sendCode" : reset ? "publicAuth.savePassword" : "publicAuth.verify")}
+        {t(awaitingGoogleApproval ? "publicAuth.sendCode" : linking ? "publicAuth.linkAndSignIn"
+          : googleSignup ? "publicAuth.createAndSignIn" : reset ? "publicAuth.savePassword" : "publicAuth.verify")}
       </Button>
-      {!google && <Button type="button" variant="outline" disabled={finish.isPending || resend.isPending}
+      {!awaitingGoogleApproval && <Button type="button" variant="outline" disabled={finish.isPending || resend.isPending}
         onClick={() => { setResent(false); finish.reset(); resend.mutate(); }}>{t("publicAuth.resend")}</Button>}
     </form>
     <BackToLogin />

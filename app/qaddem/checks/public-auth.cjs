@@ -13,10 +13,10 @@ async function verify() {
   const provider = app.get(GoogleProvider);
   const flow = app.get(GoogleFlow);
   const identities = {
-    hosted: { email: "pb1-hosted@gmail.com", subject: "pb1-hosted", mailboxVerifiedByGoogle: true },
-    external: { email: "pb1-external@example.test", subject: "pb1-external", mailboxVerifiedByGoogle: false },
-    googleOnly: { email: "pb1-google@gmail.com", subject: "pb1-google", mailboxVerifiedByGoogle: true },
-    googleCode: { email: "pb1-google-code@example.test", subject: "pb1-google-code", mailboxVerifiedByGoogle: false },
+    hosted: { email: "pb1-hosted@gmail.com", subject: "pb1-hosted" },
+    external: { email: "pb1-external@example.test", subject: "pb1-external" },
+    googleOnly: { email: "pb1-google@gmail.com", subject: "pb1-google" },
+    googleCode: { email: "pb1-google-code@example.test", subject: "pb1-google-code" },
   };
   provider.authorizationUrl = state => "https://example.test/authorize?state=" + state;
   provider.exchange = async code => {
@@ -115,33 +115,44 @@ async function verify() {
     assert.equal((await verifyCode(code, cookie(duplicate, "qaddem-challenge"))).status, 401);
     assert.equal(await db.owner.count({ where: { email: identities.hosted.email } }), 1);
 
-    const hostedCallback = await loginGoogle("hosted");
-    assert.equal(hostedCallback.headers.get("location"), "/auth/verify");
-    const hostedLink = cookie(hostedCallback, "qaddem-challenge");
-    assert.equal((await (await get("challenge", hostedLink)).json()).kind, "GOOGLE_LINK");
-    assert.equal(await db.googleIdentity.count({ where: { subject: identities.hosted.subject } }), 0);
-    const hostedLinked = await post("google/confirm", {}, hostedLink);
-    assert.equal(hostedLinked.status, 200);
-    assert.deepEqual((await hostedLinked.json()).owner, hostedOwner);
+    async function confirmCode(key, kind, subject) {
+      const callback = await loginGoogle(key);
+      assert.equal(callback.headers.get("location"), "/auth/verify");
+      const challenge = cookie(callback, "qaddem-challenge");
+      const pending = await (await get("challenge", challenge)).json();
+      assert.equal(pending.kind, kind);
+      assert.equal(pending.awaitingGoogleApproval, true);
+      assert.equal((await verifyCode("000000", challenge)).status, 401);
+      const consent = await post("google/confirm", {}, challenge);
+      assert.equal(consent.status, 204);
+      assert.equal(consent.headers.getSetCookie().length, 0);
+      assert.equal((await (await get("challenge", challenge)).json()).awaitingGoogleApproval, false);
+      assert.equal(await db.googleIdentity.count({ where: { subject: identities[key].subject } }), 0);
+      if (kind === "GOOGLE_CREATE") {
+        assert.equal(await db.owner.count({ where: { email: identities[key].email } }), 0);
+      }
+      assert.equal((await post("google/confirm", {}, challenge)).status, 401);
+      const code = await mail(identities[key].email, subject);
+      assert.equal((await verifyCode(code)).status, 401);
+      assert.equal((await verifyCode(wrongCode(code), challenge)).status, 401);
+      const verified = await verifyCode(code, challenge);
+      assert.equal(verified.status, 200);
+      assert.equal((await verifyCode(code, challenge)).status, 401);
+      return verified;
+    }
+
+    const linkSubject = "Link Google to your Qaddem account";
+    const hostedLinked = await confirmCode("hosted", "GOOGLE_LINK", linkSubject);
+    assert.deepEqual(await hostedLinked.json(), hostedOwner);
     const googleSession = cookie(hostedLinked, "qaddem");
     assert.deepEqual(await (await get("google/link-status", googleSession)).json(), { available: false });
-    assert.equal((await post("google/confirm", {}, hostedLink)).status, 401);
     assert.equal((await post("google/link", { password }, googleSession)).status, 409);
 
-    const externalCallback = await loginGoogle("external");
-    const externalLink = cookie(externalCallback, "qaddem-challenge");
-    assert.equal((await (await get("challenge", externalLink)).json()).kind, "GOOGLE_LINK_PASSWORD");
-    assert.equal((await post("google/confirm", {}, externalLink)).status, 401);
-    const externalLinked = await post("google/confirm", { password }, externalLink);
-    assert.equal(externalLinked.status, 200);
-    assert.deepEqual((await externalLinked.json()).owner, externalOwner);
+    const externalLinked = await confirmCode("external", "GOOGLE_LINK", linkSubject);
+    assert.deepEqual(await externalLinked.json(), externalOwner);
 
-    const googleCallback = await loginGoogle("googleOnly");
-    const googleChallenge = cookie(googleCallback, "qaddem-challenge");
-    assert.equal(await db.owner.count({ where: { email: identities.googleOnly.email } }), 0);
-    const googleCreated = await post("google/confirm", {}, googleChallenge);
-    assert.equal(googleCreated.status, 200);
-    const googleOwner = (await googleCreated.json()).owner;
+    const googleCreated = await confirmCode("googleOnly", "GOOGLE_CREATE", signupSubject);
+    const googleOwner = await googleCreated.json();
     assert.deepEqual(await (await get("google/link-status", cookie(googleCreated, "qaddem"))).json(), { available: false });
     assert.equal((await db.owner.findUniqueOrThrow({ where: { id: googleOwner.id } })).passwordHash, null);
     assert.equal((await post("login", { email: googleOwner.email, password })).status, 401);
@@ -150,12 +161,8 @@ async function verify() {
     assert.equal(returnLogin.headers.get("location"), "/");
     assert.deepEqual(await (await get("me", cookie(returnLogin, "qaddem"))).json(), googleOwner);
 
-    const codeCallback = await loginGoogle("googleCode");
-    const googleCodeChallenge = cookie(codeCallback, "qaddem-challenge");
-    assert.deepEqual(await (await post("google/confirm", {}, googleCodeChallenge)).json(), { status: "verify-email" });
-    assert.equal(await db.owner.count({ where: { email: identities.googleCode.email } }), 0);
-    const googleCode = await mail(identities.googleCode.email, signupSubject);
-    assert.equal((await verifyCode(googleCode, googleCodeChallenge)).status, 200);
+    const externalCreated = await confirmCode("googleCode", "GOOGLE_CREATE", signupSubject);
+    assert.equal((await externalCreated.json()).email, identities.googleCode.email);
 
     const expiredToken = "a".repeat(64);
     await db.authChallenge.create({ data: {
