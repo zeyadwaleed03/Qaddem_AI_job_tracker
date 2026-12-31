@@ -10,7 +10,7 @@ Apply the [zero-spend policy](FREE_ONLY.md). Use a free hosted model with enforc
 
 Initially one allowlisted owner signs in with email/password or Google OAuth, tracks applications and compares a selected CV version with a pasted job description.
 
-- Enroll the owner through a controlled setup. An email allowlist alone cannot prove ownership. Require a verified Google identity or the provisioned password account. Link the second login method only after reauthentication. Deny unlisted identities during the private release. Link Google only after password reauthentication and verified matching email. Store Google’s stable subject ID and use it for subsequent sign-in.
+- Enroll the owner through a controlled setup. An email allowlist alone cannot prove ownership. Require a verified Google identity or the provisioned password account. Deny unlisted identities during the private release. The signed-in user can link a matching verified Google-hosted address from Settings. Store Google’s stable subject ID and use it for subsequent sign-in.
 - Show a searchable board and list with Wishlist, Applied, Screening, Interview, Offer, Rejected and Withdrawn. Record each change in the timeline. Start with company, role, link, source, location, posting text, notes and dates.
 - Upload and version text-based English and Arabic PDFs, inspect extracted text, attach a specific version and request a match. Show strengths, missing skills, keywords and evidence. Keep previous results tied to their original inputs.
 - Ask before sending minimized text to a hosted model. Display pending, failed and completed states. A declined request, exhausted budget or unavailable provider leaves the board usable.
@@ -25,8 +25,8 @@ The owner approved public signup for Qaddem in a later release. Each account has
 ### PB1 signup and linking
 
 - Email signup confirms the password at signup only, then verifies the mailbox with a one-time code. Qaddem creates the account after verification. New passwords require at least 12 characters, one uppercase letter and one special character. Password accounts can reset their password by code, which revokes their existing sessions.
-- **Continue with Google** signs in a known Google identity by its stable subject. A new Google user explicitly approves account creation and verifies a one-time code sent to their email. The same rule applies to every email provider. Google-only accounts use Google for sign-in and recovery.
-- For an existing password account with the same verified email, the first Google sign-in asks the user to approve linking. The user verifies a fresh code sent to that same address. This works without entering the Qaddem password and applies to every email provider. Settings also offers the password-confirmed linking flow for eligible accounts. The link is unique per account and Google identity, and either sign-in method works afterward.
+- **Continue with Google** signs in a known Google identity by its stable subject. For first-time Google access, accept Gmail or a verified Google Workspace identity. The Google callback creates a new account or links an existing password account with the same email, then signs the user in. Email and password is available for addresses hosted elsewhere.
+- A signed-in password user can also link a matching Google-hosted email from Settings. The same session must complete the callback. The link is unique per account and Google identity. Either sign-in method works afterward.
 - The migration keeps the original owner and a unique marker for the provision command. Local rehearsal uses a loopback-only enrollment switch and Mailpit. Complete PB2–PB4 before opening registration on a public host.
 
 ## Product workflow across releases

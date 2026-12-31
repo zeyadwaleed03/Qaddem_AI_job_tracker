@@ -2,7 +2,6 @@ const assert = require("node:assert/strict");
 const { NestFactory } = require("./apps/core/node_modules/@nestjs/core");
 const { AppModule } = require("./apps/core/dist/main.js");
 const { GoogleProvider } = require("./apps/core/dist/auth/google.js");
-const { AuthChallenges } = require("./apps/core/dist/auth/auth-challenges.js");
 const { Database } = require("./apps/core/dist/database.js");
 const { GoogleFlow } = require("./apps/core/dist/auth/google-flow.js");
 const { tokenHash } = require("./apps/core/dist/auth/session.js");
@@ -31,11 +30,11 @@ async function verifyProviderContract() {
       return { getPayload: () => payload };
     };
     assert.deepEqual(await provider.exchange("code", "verifier", "nonce"), {
-      subject: "subject", email: "owner@example.test",
+      subject: "subject", email: "owner@example.test", mailboxVerifiedByGoogle: false,
     });
     for (const verified of [{ email: "owner@gmail.com" }, { email: "owner@example.test", hd: "example.test" }]) {
       payload = { ...payload, ...verified };
-      assert.equal((await provider.exchange("code", "verifier", "nonce")).email, verified.email);
+      assert.equal((await provider.exchange("code", "verifier", "nonce")).mailboxVerifiedByGoogle, true);
     }
     payload = { ...payload, email_verified: false };
     await assert.rejects(provider.exchange("code", "verifier", "nonce"));
@@ -65,8 +64,8 @@ async function verify() {
     const expected = require("node:crypto").createHash("sha256").update(verifier).digest("base64url");
     assert.equal(expected, attempts.get(nonce));
     if (code === "bad") throw new Error("Provider rejected code");
-    if (code === "unlisted") return { subject: "unlisted", email: "other@example.test" };
-    return { subject: code === "other-subject" ? "other" : "google-owner", email: "owner@example.test" };
+    if (code === "unlisted") return { subject: "unlisted", email: "other@example.test", mailboxVerifiedByGoogle: true };
+    return { subject: code === "other-subject" ? "other" : "google-owner", email: "owner@example.test", mailboxVerifiedByGoogle: true };
   };
   await app.listen(0, "127.0.0.1");
   const base = await app.getUrl();
@@ -91,18 +90,17 @@ async function verify() {
   };
   try {
     assert.equal((await callback(await directStart(), "valid")).headers.get("location"), "/?google=failed");
-    assert.equal((await post("/auth/google/link", { password: process.argv[2] })).status, 401);
+    assert.equal((await post("/auth/google/link", {})).status, 401);
     const password = process.argv[2];
     const login = await post("/auth/login", { email: "owner@example.test", password });
     assert.equal(login.status, 200);
     let session = login.headers.get("set-cookie").split(";")[0];
-    assert.equal((await post("/auth/google/link", { password: "wrong" }, session)).status, 401);
     const owner = await db.owner.findUniqueOrThrow({ where: { singleton: 1 } });
     const sessionCount = await db.session.count();
     // Pause a link after reading its valid session, then revoke that session
     // through the normal logout endpoint before allowing the callback to finish.
     const sessionHash = tokenHash(session.split("=")[1]);
-    const race = await start("/auth/google/link", { password }, session);
+    const race = await start("/auth/google/link", {}, session);
     const raceState = race.state;
     const sessionRead = Promise.withResolvers();
     const resumeLink = Promise.withResolvers();
@@ -114,7 +112,7 @@ async function verify() {
         return result;
       },
     } } });
-    const pausedFlow = new GoogleFlow(pausedDb, provider, app.get(AuthChallenges));
+    const pausedFlow = new GoogleFlow(pausedDb, provider);
     const pendingLink = pausedFlow.finish({ method: "GET", headers: {
       cookie: race.cookie + "; " + session,
     } }, raceState, "valid");
@@ -135,7 +133,7 @@ async function verify() {
     assert.equal((await callback({
       state: new URL(revokedLink.url).searchParams.get("state"),
       cookie: revokedLink.cookie.split(";")[0],
-    }, "valid", session)).headers.get("location"), "/?google=failed");
+    }, "valid", session)).headers.get("location"), "/settings?google=failed");
     const again = await post("/auth/login", { email: owner.email, password });
     assert.equal(again.status, 200);
     session = again.headers.get("set-cookie").split(";")[0];
@@ -144,15 +142,15 @@ async function verify() {
     assert.equal((await callback({
       state: new URL(unmatched.url).searchParams.get("state"),
       cookie: unmatched.cookie.split(";")[0],
-    }, "unlisted", session)).headers.get("location"), "/?google=failed");
+    }, "unlisted", session)).headers.get("location"), "/settings?google=failed");
     const linkedFlow = await flow.start(currentSessionHash, owner.passwordHash);
     const link = { state: new URL(linkedFlow.url).searchParams.get("state"), cookie: linkedFlow.cookie.split(";")[0] };
 
     const linked = await callback(link, "valid", session);
-    assert.equal(linked.headers.get("location"), "/");
+    assert.equal(linked.headers.get("location"), "/settings?google=linked");
     assert.ok(!linked.headers.getSetCookie().some(c => c.startsWith("qaddem=")));
     assert.equal((await call("/auth/me", { headers: { cookie: session } })).status, 200);
-    assert.equal((await callback(link, "valid", session)).headers.get("location"), "/?google=failed");
+    assert.equal((await callback(link, "valid", session)).headers.get("location"), "/settings?google=failed");
     assert.equal(await db.googleIdentity.count(), 1);
     const signIn = await directStart();
     assert.equal((await callback({ ...signIn, cookie: "" }, "valid")).headers.get("location"), "/?google=failed");

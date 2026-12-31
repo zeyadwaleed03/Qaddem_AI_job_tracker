@@ -1,7 +1,7 @@
 import { IsEmail, IsString, Length, Matches, MaxLength } from "class-validator";
 import {
   passwordComposition, passwordMaximum, passwordMinimum,
-  type LoginInput, type GoogleLinkInput, type EmailCodeInput,
+  type LoginInput, type EmailCodeInput,
   type RegistrationInput, type ResetPasswordInput, type ResetStartInput,
 } from "@qaddem/contracts";
 
@@ -12,12 +12,6 @@ export class LoginDto implements LoginInput {
 
   @IsString()
   @Length(12, 256)
-  password!: string;
-}
-
-export class GoogleLinkDto implements GoogleLinkInput {
-  @IsString()
-  @Length(1, 256)
   password!: string;
 }
 

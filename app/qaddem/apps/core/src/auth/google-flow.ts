@@ -1,10 +1,9 @@
 import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { createHash, randomBytes } from "node:crypto";
 import { Database } from "../database";
-import { AuthChallenges } from "./auth-challenges";
 import { localBetaEnabled } from "./local-mail";
 import { GoogleProvider } from "./google";
-import { issueSession, publicOrigin, RequestContext, sessionToken, tokenHash } from "./session";
+import { issueSession, publicOrigin, RequestContext, sessionToken, tokenHash, writeSession } from "./session";
 
 const cookieName = publicOrigin.startsWith("https:") ? "__Host-qaddem-oauth" : "qaddem-oauth";
 const lifetime = 300;
@@ -16,7 +15,7 @@ export const stateCookie = (state: string, age = lifetime) =>
 
 @Injectable()
 export class GoogleFlow {
-  constructor(private readonly db: Database, private readonly provider: GoogleProvider, private readonly challenges: AuthChallenges) {}
+  constructor(private readonly db: Database, private readonly provider: GoogleProvider) {}
 
   async start(linkSessionHash?: string, linkPasswordHash?: string) {
     const state = random();
@@ -45,6 +44,7 @@ export class GoogleFlow {
     if (attempt.linkSessionHash) {
       const token = sessionToken(request);
       if (!token || tokenHash(token) !== attempt.linkSessionHash) throw new UnauthorizedException();
+      if (!identity.mailboxVerifiedByGoogle) return { path: "/settings?google=unsupported-email" };
       await this.db.$transaction(async (tx) => {
         const session = await tx.session.findUnique({
           where: { tokenHash: tokenHash(token) },
@@ -67,13 +67,34 @@ export class GoogleFlow {
       });
       // Linking changes the identity, but the existing session still expires or
       // can be revoked independently. Never issue a new session from this flow.
-      return;
+      return { path: "/settings?google=linked" };
     }
     const linked = await this.db.googleIdentity.findUnique({
       where: { subject: identity.subject }, select: { ownerId: true },
     });
     if (linked) return { cookie: await issueSession(this.db, linked.ownerId, request), path: "/" };
     if (!localBetaEnabled) throw new UnauthorizedException();
-    return { cookie: await this.challenges.startGoogle(identity, request), path: "/auth/verify" };
+    if (!identity.mailboxVerifiedByGoogle) return { path: "/login?google=unsupported-email" };
+    const existing = await this.db.owner.findUnique({
+      where: { email: identity.email }, select: { id: true, passwordHash: true, googleIdentity: true },
+    });
+    if (existing && (!existing.passwordHash || existing.googleIdentity)) throw new UnauthorizedException();
+
+    return this.db.$transaction(async tx => {
+      if (existing) {
+        const [owner] = await tx.$queryRaw<{ id: string }[]>`
+          SELECT "id" FROM "Owner" WHERE "id" = ${existing.id}::uuid AND "email" = ${identity.email}
+            AND "passwordHash" = ${existing.passwordHash} FOR UPDATE`;
+        if (!owner) throw new UnauthorizedException();
+        await tx.googleIdentity.create({ data: { ownerId: owner.id, subject: identity.subject } });
+        return { cookie: await writeSession(tx, owner.id, request), path: "/" };
+      }
+
+      const owner = await tx.owner.create({
+        data: { email: identity.email, googleIdentity: { create: { subject: identity.subject } } },
+        select: { id: true },
+      });
+      return { cookie: await writeSession(tx, owner.id, request), path: "/" };
+    });
   }
 }

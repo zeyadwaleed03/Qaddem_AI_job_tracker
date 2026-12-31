@@ -7,7 +7,7 @@ import { publicOrigin, RequestContext, sessionCookie, sessionToken, tokenHash, w
 import { GoogleProvider } from "./google";
 import { GoogleFlow, stateCookie } from "./google-flow";
 
-import { LoginDto, GoogleLinkDto, RegistrationDto, EmailCodeDto, ResetStartDto, ResetPasswordDto } from "./dto/auth.dto";
+import { LoginDto, RegistrationDto, EmailCodeDto, ResetStartDto, ResetPasswordDto } from "./dto/auth.dto";
 import { AuthChallenges, challengeCookie } from "./auth-challenges";
 import { LocalMail, localBetaEnabled, requireLocalBeta } from "./local-mail";
 import type { SessionLoginResponse, GoogleStatusResponse, GoogleAuthorizationResponse, SessionIdentity, OnboardingStatus, AuthChallengeStatus, GoogleLinkStatus, PublicAuthStatus } from "@qaddem/contracts";
@@ -164,14 +164,6 @@ class AuthController {
   }
 
   @Public()
-  @Post("google/confirm")
-  @HttpCode(204)
-  async googleConfirm(@Req() request: RequestContext) {
-    this.mailLimiter.consume();
-    await this.challenges.confirmGoogle(request);
-  }
-
-  @Public()
   @Get("google/status")
   async googleStatus(): Promise<GoogleStatusResponse> {
     return { enabled: this.google.enabled() };
@@ -197,17 +189,13 @@ class AuthController {
 
   @Post("google/link")
   @HttpCode(200)
-  async googleLink(@Body() body: GoogleLinkDto, @Req() request: RequestContext,
+  async googleLink(@Req() request: RequestContext,
     @Res({ passthrough: true }) response: CookieResponse) {
     this.limiter.consume();
     const owner = await this.db.owner.findUnique({
       where: { id: request.owner!.id }, include: { googleIdentity: true },
     });
     if (!owner?.passwordHash || owner.googleIdentity) throw new ConflictException("Google linking is unavailable for this account.");
-    const { password } = body;
-    if (!await verifyPassword(password, owner.passwordHash)) {
-      throw new UnauthorizedException("Password confirmation failed. Enter your current password and try again.");
-    }
     const result = await this.flow.start(tokenHash(sessionToken(request)!), owner.passwordHash);
     response.setHeader("Set-Cookie", result.cookie);
     return { url: result.url };
@@ -219,11 +207,11 @@ class AuthController {
     @Req() request: RequestContext, @Res() response: CookieResponse) {
     try {
       const result = await this.flow.finish(request, state, code);
-      response.setHeader("Set-Cookie", result ? [stateCookie("", 0), result.cookie] : stateCookie("", 0));
-      response.redirect(303, result?.path ?? "/");
+      response.setHeader("Set-Cookie", result.cookie ? [stateCookie("", 0), result.cookie] : stateCookie("", 0));
+      response.redirect(303, result.path);
     } catch {
       response.setHeader("Set-Cookie", stateCookie("", 0));
-      response.redirect(303, "/?google=failed");
+      response.redirect(303, sessionToken(request) ? "/settings?google=failed" : "/?google=failed");
     }
   }
 

@@ -10,12 +10,11 @@ export function requireLocalBeta() {
 
 @Injectable()
 export class LocalMail {
-  async sendCode(email: string, code: string, purpose: "registration" | "recovery" | "link") {
+  async sendCode(email: string, code: string, purpose: "registration" | "recovery") {
     requireLocalBeta();
     const subject = {
       registration: "Verify your Qaddem email",
       recovery: "Reset your Qaddem password",
-      link: "Link Google to your Qaddem account",
     }[purpose];
     try {
       const response = await fetch("http://mailpit:8025/api/v1/send", {

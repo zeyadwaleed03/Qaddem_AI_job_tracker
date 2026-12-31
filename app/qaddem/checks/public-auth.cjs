@@ -13,10 +13,12 @@ async function verify() {
   const provider = app.get(GoogleProvider);
   const flow = app.get(GoogleFlow);
   const identities = {
-    hosted: { email: "pb1-hosted@gmail.com", subject: "pb1-hosted" },
-    external: { email: "pb1-external@example.test", subject: "pb1-external" },
-    googleOnly: { email: "pb1-google@gmail.com", subject: "pb1-google" },
-    googleCode: { email: "pb1-google-code@example.test", subject: "pb1-google-code" },
+    hosted: { email: "pb1-hosted@gmail.com", subject: "pb1-hosted", mailboxVerifiedByGoogle: true },
+    external: { email: "pb1-external@example.test", subject: "pb1-external", mailboxVerifiedByGoogle: false },
+    googleOnly: { email: "pb1-google@gmail.com", subject: "pb1-google", mailboxVerifiedByGoogle: true },
+    externalNew: { email: "pb1-external-new@example.test", subject: "pb1-external-new", mailboxVerifiedByGoogle: false },
+    workspace: { email: "pb1-workspace@example.test", subject: "pb1-workspace", mailboxVerifiedByGoogle: true },
+    workspaceLink: { email: "pb1-external@example.test", subject: "pb1-workspace-link", mailboxVerifiedByGoogle: true },
   };
   provider.authorizationUrl = state => "https://example.test/authorize?state=" + state;
   provider.exchange = async code => {
@@ -115,54 +117,44 @@ async function verify() {
     assert.equal((await verifyCode(code, cookie(duplicate, "qaddem-challenge"))).status, 401);
     assert.equal(await db.owner.count({ where: { email: identities.hosted.email } }), 1);
 
-    async function confirmCode(key, kind, subject) {
-      const callback = await loginGoogle(key);
-      assert.equal(callback.headers.get("location"), "/auth/verify");
-      const challenge = cookie(callback, "qaddem-challenge");
-      const pending = await (await get("challenge", challenge)).json();
-      assert.equal(pending.kind, kind);
-      assert.equal(pending.awaitingGoogleApproval, true);
-      assert.equal((await verifyCode("000000", challenge)).status, 401);
-      const consent = await post("google/confirm", {}, challenge);
-      assert.equal(consent.status, 204);
-      assert.equal(consent.headers.getSetCookie().length, 0);
-      assert.equal((await (await get("challenge", challenge)).json()).awaitingGoogleApproval, false);
-      assert.equal(await db.googleIdentity.count({ where: { subject: identities[key].subject } }), 0);
-      if (kind === "GOOGLE_CREATE") {
-        assert.equal(await db.owner.count({ where: { email: identities[key].email } }), 0);
-      }
-      assert.equal((await post("google/confirm", {}, challenge)).status, 401);
-      const code = await mail(identities[key].email, subject);
-      assert.equal((await verifyCode(code)).status, 401);
-      assert.equal((await verifyCode(wrongCode(code), challenge)).status, 401);
-      const verified = await verifyCode(code, challenge);
-      assert.equal(verified.status, 200);
-      assert.equal((await verifyCode(code, challenge)).status, 401);
-      return verified;
-    }
+    const inboxCount = async () => (await (await fetch(mailpit + "/messages")).json()).messages.length;
+    const beforeGoogle = await inboxCount();
 
-    const linkSubject = "Link Google to your Qaddem account";
-    const hostedLinked = await confirmCode("hosted", "GOOGLE_LINK", linkSubject);
-    assert.deepEqual(await hostedLinked.json(), hostedOwner);
+    const hostedLinked = await loginGoogle("hosted");
+    assert.equal(hostedLinked.headers.get("location"), "/");
     const googleSession = cookie(hostedLinked, "qaddem");
+    assert.deepEqual(await (await get("me", googleSession)).json(), hostedOwner);
     assert.deepEqual(await (await get("google/link-status", googleSession)).json(), { available: false });
-    assert.equal((await post("google/link", { password }, googleSession)).status, 409);
+    assert.equal((await post("google/link", {}, googleSession)).status, 409);
 
-    const externalLinked = await confirmCode("external", "GOOGLE_LINK", linkSubject);
-    assert.deepEqual(await externalLinked.json(), externalOwner);
+    const unsupportedLink = await loginGoogle("external");
+    assert.equal(unsupportedLink.headers.get("location"), "/login?google=unsupported-email");
+    assert.ok(!unsupportedLink.headers.getSetCookie().some(value => value.startsWith("qaddem=")));
+    assert.equal(await db.googleIdentity.count({ where: { ownerId: externalOwner.id } }), 0);
+    const workspaceLinked = await loginGoogle("workspaceLink");
+    assert.equal(workspaceLinked.headers.get("location"), "/");
+    assert.deepEqual(await (await get("me", cookie(workspaceLinked, "qaddem"))).json(), externalOwner);
 
-    const googleCreated = await confirmCode("googleOnly", "GOOGLE_CREATE", signupSubject);
-    const googleOwner = await googleCreated.json();
-    assert.deepEqual(await (await get("google/link-status", cookie(googleCreated, "qaddem"))).json(), { available: false });
+    const newGoogle = await loginGoogle("googleOnly");
+    assert.equal(newGoogle.headers.get("location"), "/");
+    const googleOnlySession = cookie(newGoogle, "qaddem");
+    const googleOwner = await (await get("me", googleOnlySession)).json();
+    assert.deepEqual(await (await get("google/link-status", googleOnlySession)).json(), { available: false });
     assert.equal((await db.owner.findUniqueOrThrow({ where: { id: googleOwner.id } })).passwordHash, null);
     assert.equal((await post("login", { email: googleOwner.email, password })).status, 401);
     identities.googleOnly.email = "pb1-new-address@gmail.com";
     const returnLogin = await loginGoogle("googleOnly");
-    assert.equal(returnLogin.headers.get("location"), "/");
     assert.deepEqual(await (await get("me", cookie(returnLogin, "qaddem"))).json(), googleOwner);
 
-    const externalCreated = await confirmCode("googleCode", "GOOGLE_CREATE", signupSubject);
-    assert.equal((await externalCreated.json()).email, identities.googleCode.email);
+    const workspaceSignup = await loginGoogle("workspace");
+    assert.equal(workspaceSignup.headers.get("location"), "/");
+    assert.equal((await (await get("me", cookie(workspaceSignup, "qaddem"))).json()).email, identities.workspace.email);
+    const unsupportedSignup = await loginGoogle("externalNew");
+    assert.equal(unsupportedSignup.headers.get("location"), "/login?google=unsupported-email");
+    assert.equal(await db.owner.count({ where: { email: identities.externalNew.email } }), 0);
+
+    assert.equal(await inboxCount(), beforeGoogle, "Google signup and linking send no mail");
+    assert.equal(await db.authChallenge.count({ where: { kind: { notIn: ["REGISTER", "RESET"] } } }), 0);
 
     const expiredToken = "a".repeat(64);
     await db.authChallenge.create({ data: {
@@ -183,7 +175,7 @@ async function verify() {
     assert.deepEqual(await login.json(), hostedOwner);
     const linkedLogin = await loginGoogle("hosted");
     assert.deepEqual(await (await get("me", cookie(linkedLogin, "qaddem"))).json(), hostedOwner);
-    console.log("PB1 verified Mailpit signup, code replay and expiry, Google signup and linking, and password recovery.");
+    console.log("PB1 verified direct Google signup and matching links, external email rejection, and Mailpit password signup and recovery.");
   } finally {
     await app.close();
   }

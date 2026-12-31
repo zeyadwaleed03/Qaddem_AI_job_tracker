@@ -19,5 +19,4 @@ export const publicAuthApi = {
   resetFinish: (input: ResetPasswordInput) => post("reset/finish", input),
   resend: () => post("challenge/resend"),
   verify: async (input: EmailCodeInput) => sessionIdentitySchema.parse(await post("challenge/verify", input)),
-  confirmGoogle: () => post("google/confirm"),
 };
