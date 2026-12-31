@@ -59,9 +59,13 @@ async function verify() {
     assert.equal((await db.owner.findUniqueOrThrow({ where: { id: owner.id }, select: { onboardingCompleted: true } })).onboardingCompleted, true);
     const [ownerGrants] = await db.$queryRawUnsafe(
       `SELECT has_column_privilege(current_user, '"Owner"', 'onboardingCompleted', 'UPDATE') AS onboarding,
-              has_column_privilege(current_user, '"Owner"', 'passwordHash', 'UPDATE') AS password_hash`);
+              has_column_privilege(current_user, '"Owner"', 'passwordHash', 'UPDATE') AS password_hash,
+              has_column_privilege(current_user, '"Owner"', 'email', 'UPDATE') AS email,
+              has_column_privilege(current_user, '"Owner"', 'singleton', 'UPDATE') AS provisioning_marker`);
     assert.equal(ownerGrants.onboarding, true);
-    assert.equal(ownerGrants.password_hash, false);
+    assert.equal(ownerGrants.password_hash, true);
+    assert.equal(ownerGrants.email, false);
+    assert.equal(ownerGrants.provisioning_marker, false);
     const scope = { cookie, origin, "content-type": "application/json" };
     const applicationRequest = (path, method = "GET", body) => call("/applications" + path, {
       method, headers: scope, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -246,7 +250,12 @@ async function verify() {
     const rateLimited = await post("/auth/login", { email, password });
     assert.equal(rateLimited.status, 429);
     assert.equal((await rateLimited.json()).message, "Too many attempts. Try again in a minute.");
-    assert.equal((await post("/auth/register", { email, password })).status, 404);
+    assert.deepEqual(await (await call("/auth/registration/status")).json(), { enabled: false });
+    const syntheticPassword = "Synthetic!12345";
+    assert.equal((await post("/auth/register", {
+      email, password: syntheticPassword, confirmPassword: syntheticPassword,
+    })).status, 404);
+    assert.equal((await post("/auth/reset/start", { email })).status, 404);
   } finally {
     await db.$disconnect();
   }
