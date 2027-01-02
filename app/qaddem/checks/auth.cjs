@@ -422,6 +422,24 @@ async function verify() {
     assert.equal((await removeVersion(r2.version.id)).status, 204);
     assert.equal((await matchRequest("/" + r2Match.id)).status, 404);
     assert.equal((await removeVersion(r4.version.id)).status, 204);
+    // A writer predating the revision counter can leave it behind the PDF history.
+    const legacyFixture = await (await documentRequest("", "POST", {
+      title: "Stale revision counter", filename: "original.pdf", size: pdf.length,
+    })).json();
+    await db.documentVersion.create({ data: {
+      documentId: legacyFixture.documentId, revision: 2, filename: "legacy-version.pdf", size: pdf.length,
+    } });
+    const repaired = await Promise.all([0, 1].map(async () => {
+      const response = await documentRequest("/" + legacyFixture.documentId + "/versions", "POST", {
+        filename: "new-version.pdf", size: pdf.length,
+      });
+      assert.equal(response.status, 201);
+      return response.json();
+    }));
+    assert.deepEqual(repaired.map(item => item.version.revision).sort(), [3, 4]);
+    assert.equal((await uploadPdf(repaired[0].url, pdf)).status, 200);
+    assert.equal((await removeVersion(repaired[0].version.id)).status, 204);
+    await db.document.delete({ where: { id: legacyFixture.documentId } });
     console.log("CV revision identities, concurrent deletion, blob cleanup and match cascade verified.");
 
     await db.document.delete({ where: { id: pendingCv.documentId } });

@@ -74,6 +74,12 @@ try {
     })()`);
     assert.ok(found, selector);
   };
+  const openStageMenu = async (trigger = 'article button[aria-haspopup="menu"]') => {
+    await evaluate(`document.querySelector(${JSON.stringify(trigger)}).focus()`);
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await waitFor('Boolean(document.querySelector(\'[role="menu"] [role="menuitemradio"]\'))');
+  };
   const fill = (selector, value) => evaluate(`(() => {
     const element = document.querySelector(${JSON.stringify(selector)});
     const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -157,11 +163,35 @@ try {
   await click("Applications");
   await waitFor('location.pathname === "/applications" && document.body.innerText.includes("New application")');
   await click("New application");
-  await waitFor('Boolean(document.querySelector("input[name=company]")) && !document.body.innerText.includes("Fields marked with * are required.")');
+  await waitFor(`(() => {
+    const dialog = document.querySelector("[role=dialog]");
+    const header = dialog?.querySelector("[data-slot=dialog-header]");
+    const title = header?.querySelector("[data-slot=dialog-title]");
+    const close = header?.querySelector("[data-slot=dialog-close]");
+    const scroll = dialog?.querySelector("[data-slot=dialog-scroll]");
+    if (!title || !close || !scroll?.querySelector("input[name=company]")) return false;
+    const center = element => element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2;
+    return title.innerText.trim() === "New Application"
+      && getComputedStyle(title).fontSize === "24px"
+      && close.offsetWidth >= 48
+      && close.querySelector("svg").getBoundingClientRect().width >= 23
+      && Math.abs(center(title) - center(close)) < 1
+      && header.getBoundingClientRect().bottom <= scroll.getBoundingClientRect().top + 1
+      && !document.body.innerText.includes("Fields marked with * are required.");
+  })()`);
+  if (process.env.QADDEM_CREATE_SCREENSHOT) {
+    await waitFor('getComputedStyle(document.querySelector("[role=dialog]")).opacity === "1"');
+    const screenshot = await send("Page.captureScreenshot", { format: "png" });
+    await writeFile(process.env.QADDEM_CREATE_SCREENSHOT, Buffer.from(screenshot.data, "base64"));
+  }
+  await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 720, deviceScaleFactor: 1, mobile: false });
+  await waitFor('document.querySelector("[role=dialog]").getBoundingClientRect().width <= innerWidth && document.documentElement.scrollWidth <= innerWidth');
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await click("Create application");
   await waitFor('document.body.innerText.includes("Company is required.") && document.body.innerText.includes("Role is required.") && document.querySelector("input[name=company]")?.getAttribute("aria-invalid") === "true" && document.querySelector("input[name=company]")?.getAttribute("aria-describedby") === "application-company-error" && document.querySelector("input[name=role]")?.getAttribute("aria-invalid") === "true"');
   await fill('input[name=company]', "Synthetic Studio");
   await fill('input[name=role]', "Frontend Engineer");
+  await fill('input[name=location]', "Cairo");
   await fill('input[name=url]', "not-a-url");
   await click("Create application");
   await waitFor('document.body.innerText.includes("Enter a valid http or https URL without a username or password.") && !document.querySelector("article")');
@@ -173,26 +203,89 @@ try {
     const article = document.querySelector("article");
     const role = article?.querySelector("h3 bdi");
     const company = article?.querySelector("p bdi");
-    const stage = article?.querySelector("select");
+    const stage = article?.querySelector('button[aria-haspopup="menu"]');
     const deleteButton = [...(article?.querySelectorAll("button") ?? [])].find(button => button.textContent.trim() === "Delete application");
     return Boolean(article && role && company && stage && deleteButton)
       && getComputedStyle(role).textTransform === "capitalize"
       && getComputedStyle(company).textTransform === "capitalize"
-      && getComputedStyle(article.querySelector("h3")).fontSize === "16px"
+      && getComputedStyle(article.querySelector("h3")).fontSize === "18px"
       && getComputedStyle(article.querySelector("h3")).fontWeight === "600"
       && getComputedStyle(article.querySelector("p")).fontSize === "14px"
-      && stage.closest("[data-slot=native-select-wrapper]")?.nextElementSibling === deleteButton
+      && stage.nextElementSibling === deleteButton
+      && stage.offsetWidth >= 128 && stage.offsetHeight >= 44
+      && getComputedStyle(stage).fontSize === "16px"
+      && stage.getBoundingClientRect().left > role.getBoundingClientRect().right
+      && article.querySelector("p").textContent.includes("Cairo")
       && deleteButton.dataset.variant === "destructive";
   })()`);
+  if (process.env.QADDEM_LIST_CARD_SCREENSHOT) {
+    const screenshot = await send("Page.captureScreenshot", { format: "png" });
+    await writeFile(process.env.QADDEM_LIST_CARD_SCREENSHOT, Buffer.from(screenshot.data, "base64"));
+  }
+  await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 720, deviceScaleFactor: 1, mobile: false });
+  await waitFor(`(() => {
+    const card = document.querySelector("article");
+    const remove = card?.querySelector('button[data-variant="destructive"]');
+    return Boolean(remove) && remove.getBoundingClientRect().right <= card.getBoundingClientRect().right
+      && document.documentElement.scrollWidth <= innerWidth;
+  })()`);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  const overlayFixture = await evaluate(`(async () => {
+    const response = await fetch("/api/applications", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ company: "Overlay Fixture", role: "Platform Engineer" }),
+    });
+    if (!response.ok) throw new Error("Could not create overlay fixture");
+    return (await response.json()).id;
+  })()`);
+  await send("Page.reload");
+  await waitFor('document.querySelectorAll("article button[aria-haspopup=menu]").length === 2');
+  const overlayTrigger = `article:has(button[id="application-card-open-${overlayFixture}"]) button[aria-haspopup="menu"]`;
+  await evaluate(`document.querySelector(${JSON.stringify(overlayTrigger)}).scrollIntoView({ block: "center" })`);
+  await openStageMenu(overlayTrigger);
+  await waitFor(`(() => {
+    const menu = document.querySelector('[role="menu"]');
+    const underlying = document.querySelector('button[aria-label="Open Frontend Engineer at Synthetic Studio"]').closest("article");
+    const item = menu?.querySelector('[aria-checked="true"]');
+    if (!menu || item?.textContent.trim() !== "Wishlist" || getComputedStyle(menu).opacity !== "1") return false;
+    const menuBox = menu.getBoundingClientRect();
+    const cardBox = underlying.getBoundingClientRect();
+    const top = Math.max(menuBox.top, cardBox.top);
+    const bottom = Math.min(menuBox.bottom, cardBox.bottom);
+    const context = document.createElement("canvas").getContext("2d");
+    context.fillStyle = getComputedStyle(menu).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+    return bottom > top && menu.contains(document.elementFromPoint(menuBox.left + 15, (top + bottom) / 2))
+      && context.getImageData(0, 0, 1, 1).data[3] === 255;
+  })()`);
+  if (process.env.QADDEM_STAGE_SCREENSHOT) {
+    const screenshot = await send("Page.captureScreenshot", { format: "png" });
+    await writeFile(process.env.QADDEM_STAGE_SCREENSHOT, Buffer.from(screenshot.data, "base64"));
+  }
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await waitFor('!document.querySelector(\'[role="menu"]\') && document.activeElement?.matches(\'article button[aria-haspopup="menu"]\')');
+  assert.equal(await evaluate(`(async () => (await fetch("/api/applications/" + ${JSON.stringify(overlayFixture)}, { method: "DELETE" })).status)()`), 204);
+  await send("Page.reload");
+  await waitFor('document.querySelectorAll("article button[aria-haspopup=menu]").length === 1');
   await clickSelector('button[aria-label="Open Frontend Engineer at Synthetic Studio"]');
   await waitFor(`(() => {
     const dialog = document.querySelector("[data-slot=dialog-content]");
+    const header = dialog?.querySelector("[data-slot=dialog-header]");
+    const title = header?.querySelector("[data-slot=dialog-title]");
+    const close = header?.querySelector("[data-slot=dialog-close]");
     const scroll = dialog?.querySelector("[data-slot=dialog-scroll]");
     const company = dialog?.querySelector("input[name=company]");
     const role = dialog?.querySelector("input[name=role]");
-    return Boolean(dialog && scroll && company && role)
-      && document.querySelector("[data-slot=dialog-title]")?.textContent.trim() === "Application details"
-      && document.querySelector("[data-slot=dialog-header]")?.innerText.trim() === "Application details"
+    if (!dialog || !header || !title || !close || !scroll || !company || !role) return false;
+    const center = element => element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2;
+    return title.textContent.trim() === "Application Details"
+      && parseFloat(getComputedStyle(title).fontSize) > 20
+      && close.offsetWidth >= 48
+      && close.querySelector("svg").getBoundingClientRect().width >= 23
+      && Math.abs(center(title) - center(close)) < 1
+      && header.getBoundingClientRect().bottom <= scroll.getBoundingClientRect().top + 1
+      && scroll.contains(company)
       && getComputedStyle(dialog).overflowY === "hidden"
       && getComputedStyle(scroll).overflowY === "auto"
       && company.value === "Synthetic Studio"
@@ -201,6 +294,33 @@ try {
       && getComputedStyle(role).textTransform === "capitalize"
       && !dialog.querySelector("button[aria-label^='Delete']");
   })()`);
+  await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 720, deviceScaleFactor: 1, mobile: false });
+  await waitFor(`(() => {
+    const dialog = document.querySelector("[data-slot=dialog-content]");
+    const header = dialog?.querySelector("[data-slot=dialog-header]");
+    const scroll = dialog?.querySelector("[data-slot=dialog-scroll]");
+    return Boolean(header && scroll) && !scroll.contains(header)
+      && scroll.scrollHeight > scroll.clientHeight
+      && dialog.getBoundingClientRect().width <= innerWidth
+      && document.documentElement.scrollWidth <= innerWidth;
+  })()`);
+  assert.ok(await evaluate(`(() => {
+    const header = document.querySelector("[data-slot=dialog-header]");
+    const scroll = document.querySelector("[data-slot=dialog-scroll]");
+    const top = header.getBoundingClientRect().top;
+    scroll.scrollTop = 100;
+    const fixedHeader = scroll.scrollTop > 0 && header.getBoundingClientRect().top === top;
+    scroll.scrollTop = 0;
+    return fixedHeader;
+  })()`));
+  await send("Emulation.setDeviceMetricsOverride", { width: 768, height: 820, deviceScaleFactor: 1, mobile: false });
+  await waitFor('document.querySelector("[role=dialog]").getBoundingClientRect().width <= innerWidth && document.documentElement.scrollWidth <= innerWidth');
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  if (process.env.QADDEM_DETAILS_SCREENSHOT) {
+    await waitFor('getComputedStyle(document.querySelector("[role=dialog]")).opacity === "1"');
+    const screenshot = await send("Page.captureScreenshot", { format: "png" });
+    await writeFile(process.env.QADDEM_DETAILS_SCREENSHOT, Buffer.from(screenshot.data, "base64"));
+  }
   await waitFor('Boolean([...document.querySelectorAll("select option")].find(option => option.textContent.includes("Synthetic CV")) )');
   await evaluate(`(() => {
     const select = [...document.querySelectorAll("select")].find(node => [...node.options].some(option => option.textContent.includes("Synthetic CV")));
@@ -225,15 +345,12 @@ try {
   await click("Close");
   await waitFor('!document.querySelector("[data-slot=dialog-content]")');
   await click("Board");
-  await waitFor('Boolean(document.querySelector("article select"))');
-  await evaluate(`(() => {
-    const stage = document.querySelector("article select");
-    stage.value = "APPLIED";
-    stage.dispatchEvent(new Event("change", { bubbles: true }));
-  })()`);
-  await waitFor('Boolean(document.querySelector("[data-slot=alert-dialog-content]")) && document.body.innerText.includes("Change stage?")');
+  await waitFor('Boolean(document.querySelector(\'article button[aria-haspopup="menu"]\'))');
+  await openStageMenu();
+  await evaluate(`[...document.querySelectorAll('[role="menuitemradio"]')].find(item => item.textContent.trim() === "Applied").click()`);
+  await waitFor('!document.querySelector(\'[role="menu"]\') && Boolean(document.querySelector("[data-slot=alert-dialog-content]")) && document.body.innerText.includes("Change stage?")');
   await click("Move stage");
-  await waitFor('!document.querySelector("[data-slot=alert-dialog-content]") && document.querySelector("article select")?.value === "APPLIED" && document.querySelector("article")?.closest("section")?.querySelector("h3")?.textContent.includes("Applied")');
+  await waitFor('!document.querySelector("[data-slot=alert-dialog-content]") && document.querySelector(\'article button[aria-haspopup="menu"]\')?.textContent.trim() === "Applied" && document.querySelector("article")?.closest("section")?.querySelector("h3")?.textContent.includes("Applied")');
   await clickSelector('button[aria-label="Open Frontend Engineer at Synthetic Studio Updated"]');
   await waitFor('Boolean(document.querySelector("[data-slot=dialog-content]")) && document.body.innerText.includes("Stage history")');
   await fill('textarea:not([name])', "Synthetic follow-up");
@@ -248,6 +365,24 @@ try {
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await waitFor('!document.querySelector("[data-slot=dialog-content]") && document.activeElement?.getAttribute("aria-label") === "Open Frontend Engineer at Synthetic Studio Updated"');
+  await evaluate('document.cookie = "qaddem-locale=ar; Path=/"; document.cookie = "qaddem-theme=dark; Path=/"');
+  await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 720, deviceScaleFactor: 1, mobile: false });
+  await send("Page.reload");
+  await waitFor('document.documentElement.dir === "rtl" && document.documentElement.dataset.theme === "dark" && Boolean(document.querySelector(\'article button[id^="application-card-open-"]\'))');
+  await clickSelector('article button[id^="application-card-open-"]');
+  await waitFor(`(() => {
+    const dialog = document.querySelector("[role=dialog]");
+    const title = dialog?.querySelector("[data-slot=dialog-title]");
+    const close = dialog?.querySelector("[data-slot=dialog-close]");
+    const scroll = dialog?.querySelector("[data-slot=dialog-scroll]");
+    return title?.textContent.trim() === "تفاصيل الطلب" && close && scroll
+      && close.getBoundingClientRect().right < title.getBoundingClientRect().left
+      && scroll.clientHeight < scroll.scrollHeight && document.documentElement.scrollWidth <= innerWidth;
+  })()`);
+  await evaluate('document.cookie = "qaddem-locale=en; Path=/"; document.cookie = "qaddem-theme=light; Path=/"');
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Page.reload");
+  await waitFor('document.documentElement.dir === "ltr" && document.body.innerText.includes("Frontend Engineer") && Boolean(document.querySelector("input:not([name])"))');
   await fill('input:not([name])', "missing synthetic result");
   await waitFor('document.body.innerText.includes("No matching applications")');
   await fill('input:not([name])', "Frontend");

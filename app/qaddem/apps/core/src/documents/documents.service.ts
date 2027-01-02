@@ -68,14 +68,21 @@ export class DocumentsService {
 
   async addVersion(ownerId: string, documentId: string, input: PdfVersionInput): Promise<DocumentUpload> {
     const row = await this.db.$transaction(async tx => {
-      const allocation = await tx.document.updateManyAndReturn({
-        where: { id: documentId, ownerId },
-        data: { nextRevision: { increment: 1 } },
-        select: { nextRevision: true },
-      });
-      if (!allocation.length) throw new NotFoundException("Document not found.");
+      // Older writers can add a version without advancing the counter.
+      // Updating the parent row serializes allocations and preserves gaps left by deletion.
+      const [allocation] = await tx.$queryRaw<{ revision: number }[]>`
+        UPDATE "Document" AS document
+        SET "nextRevision" = GREATEST(document."nextRevision", COALESCE((
+          SELECT MAX(version."revision") + 1
+          FROM "DocumentVersion" AS version
+          WHERE version."documentId" = document.id
+        ), 2)) + 1
+        WHERE document.id = ${documentId}::uuid AND document."ownerId" = ${ownerId}::uuid
+        RETURNING "nextRevision" - 1 AS revision
+      `;
+      if (!allocation) throw new NotFoundException("Document not found.");
       return tx.documentVersion.create({
-        data: { documentId, revision: allocation[0].nextRevision - 1, filename: input.filename, size: input.size },
+        data: { documentId, revision: allocation.revision, filename: input.filename, size: input.size },
       });
     });
     return this.reservation(ownerId, row);

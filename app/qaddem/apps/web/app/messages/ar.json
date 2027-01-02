@@ -181,7 +181,7 @@
     "empty": "لا توجد طلبات مطابقة. أضف طلبًا أو غيّر عوامل التصفية.",
     "listErrorTitle": "تعذّر تحميل الطلبات.",
     "detailsErrorTitle": "تعذّر تحميل تفاصيل الطلب.",
-    "moveStage": "نقل {role} إلى مرحلة",
+    "moveStage": "تغيير مرحلة {role}. المرحلة الحالية: {stage}",
     "moveStageTitle": "تغيير المرحلة؟",
     "moveStageDescription": "هل تريد نقل {role} في {company} من {from} إلى {to}؟",
     "confirmMove": "نقل المرحلة",

@@ -51,12 +51,26 @@ function DialogOverlay({
 function DialogContent({
   className,
   children,
+  header,
   showCloseButton = true,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  header?: React.ReactNode
   showCloseButton?: boolean
 }) {
   const t = useTranslations("ui")
+  const closeButton = showCloseButton && (
+    <DialogPrimitive.Close
+      data-slot="dialog-close"
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center rounded-control opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-selection data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none",
+        header ? "size-12 [&_svg]:size-6" : "absolute top-2 end-4 size-11 [&_svg]:size-4"
+      )}
+    >
+      <XIcon />
+      <span className="sr-only">{t("close")}</span>
+    </DialogPrimitive.Close>
+  )
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -68,18 +82,16 @@ function DialogContent({
         )}
         {...props}
       >
-        <div data-slot="dialog-scroll" className="dialog-scroll grid min-h-0 gap-4 overflow-y-auto overscroll-contain rounded-control p-4">
+        {header && (
+          <div data-slot="dialog-header" className="flex shrink-0 items-center justify-between gap-3 px-4 py-1 text-start">
+            {header}
+            {closeButton}
+          </div>
+        )}
+        <div data-slot="dialog-scroll" className={cn("dialog-scroll grid min-h-0 gap-4 overflow-y-auto overscroll-contain rounded-control p-4", header && "pt-2")}>
           {children}
         </div>
-        {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            className="absolute top-2 end-4 inline-flex size-11 items-center justify-center rounded-control opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-selection data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
-          >
-            <XIcon />
-            <span className="sr-only">{t("close")}</span>
-          </DialogPrimitive.Close>
-        )}
+        {!header && closeButton}
       </DialogPrimitive.Content>
     </DialogPortal>
   )

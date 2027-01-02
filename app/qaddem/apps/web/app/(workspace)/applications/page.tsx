@@ -1,6 +1,6 @@
 "use client";
 
-import { BriefcaseBusiness, CircleAlert, Columns3, List, LoaderCircle, MessageSquarePlus, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
+import { BriefcaseBusiness, ChevronDown, CircleAlert, Columns3, List, LoaderCircle, MessageSquarePlus, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -21,8 +21,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -36,18 +38,33 @@ function StagePicker({ application, onMove, disabled, busy }: {
   busy: boolean;
 }) {
   const t = useTranslations("applications");
-  return <NativeSelect
-    size="sm"
-    aria-label={t("moveStage", { role: application.role })}
-    aria-busy={busy || undefined}
-    value={application.stage}
-    disabled={disabled || !application.allowedStages.length}
-    className="h-8 min-h-8 max-w-36 py-1 pe-7 ps-2 text-xs md:text-xs"
-    onChange={event => onMove(applicationStageSchema.parse(event.target.value))}
-  >
-    {[application.stage, ...application.allowedStages].map(stage =>
-      <option key={stage} value={stage}>{t(`stage.${stage}`)}</option>)}
-  </NativeSelect>;
+  const locale = useLocale();
+  const stageLabel = t(`stage.${application.stage}`);
+  return <DropdownMenu dir={locale === "ar" ? "rtl" : "ltr"} modal={false}>
+    <DropdownMenuTrigger asChild>
+      <Button
+        type="button"
+        variant="outline"
+        aria-label={t("moveStage", { role: application.role, stage: stageLabel })}
+        aria-busy={busy || undefined}
+        disabled={disabled || !application.allowedStages.length}
+        className="min-w-32 max-w-full justify-between text-base font-medium"
+      >
+        <span>{stageLabel}</span>
+        <ChevronDown aria-hidden="true" className="size-4 text-muted" />
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="start" collisionPadding={8} className="min-w-[var(--radix-dropdown-menu-trigger-width)] bg-surface">
+      <DropdownMenuRadioGroup value={application.stage} onValueChange={value => {
+        if (value !== application.stage) onMove(applicationStageSchema.parse(value));
+      }}>
+        {[application.stage, ...application.allowedStages].map(stage =>
+          <DropdownMenuRadioItem key={stage} value={stage} className="min-h-10 px-3 ps-8">
+            {t(`stage.${stage}`)}
+          </DropdownMenuRadioItem>)}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>;
 }
 
 function summaryFromDetail(result: ApplicationDetail): ApplicationSummary {
@@ -177,11 +194,6 @@ export default function Page() {
       value?.toLocaleLowerCase(locale).includes(search.trim().toLocaleLowerCase(locale))));
   const date = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 
-  function toggleCreating() {
-    if (!creating) createMutation.reset();
-    setCreating(!creating);
-  }
-
   function openDetails(id: string, trigger: HTMLElement) {
     saveMutation.reset();
     cvMutation.reset();
@@ -202,9 +214,47 @@ export default function Page() {
   function card(application: ApplicationSummary) {
     const names = { role: application.role, company: application.company };
     const stageBusy = stageMutation.isPending && pendingStage?.application.id === application.id;
+    const listCard = view === "list";
+    const role = <h3 className={cn("m-0 min-w-0 font-semibold text-ink", listCard
+      ? "break-words text-lg leading-tight"
+      : "truncate text-base leading-6")}>
+      <bdi className="capitalize">{application.role}</bdi>
+    </h3>;
+    const company = <p className={cn("m-0 min-w-0 text-sm leading-5 text-muted", listCard
+      ? "break-words"
+      : "flex-1 basis-40 truncate")}>
+      <bdi className={cn("capitalize", !listCard && "font-medium text-ink/80")}>{application.company}</bdi>
+      {application.location && <><span aria-hidden="true"> · </span><bdi>{application.location}</bdi></>}
+    </p>;
+    const actions = <div className={cn("pointer-events-auto relative z-20 flex min-w-0 flex-wrap items-center",
+      listCard ? "gap-2" : "gap-1.5")}>
+      <StagePicker
+        application={application}
+        disabled={stageBusy}
+        busy={stageBusy}
+        onMove={stage => {
+          stageMutation.reset();
+          setPendingStage({ application, stage });
+        }}
+      />
+      <Button
+        type="button"
+        variant="destructive"
+        size="sm"
+        aria-label={t("deleteNamed", names)}
+        onClick={() => {
+          removeMutation.reset();
+          setDeleteTarget(application);
+        }}
+      >
+        <Trash2 aria-hidden="true" />
+        {t("delete")}
+      </Button>
+    </div>;
     return <article
       key={application.id}
-      className="group relative rounded-control border border-border bg-surface px-3 py-2.5 transition-colors hover:border-primary hover:bg-selection/30 focus-within:border-primary motion-reduce:transition-none"
+      className={cn("group relative rounded-control border border-border bg-surface transition-colors hover:border-primary hover:bg-selection/30 focus-within:border-primary motion-reduce:transition-none",
+        listCard ? "px-4 py-4" : "px-3 py-2.5")}
     >
       <Button
         id={`application-card-open-${application.id}`}
@@ -215,40 +265,19 @@ export default function Page() {
         className="absolute inset-0 z-0 h-auto min-h-0 w-auto rounded-control p-0 hover:bg-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         onClick={event => openDetails(application.id, event.currentTarget)}
       />
-      <div className="pointer-events-none relative z-10 grid gap-2">
-        <h3 className="m-0 min-w-0 truncate text-base font-semibold leading-6 text-ink">
-          <bdi className="capitalize">{application.role}</bdi>
-        </h3>
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <p className="m-0 min-w-0 flex-1 basis-40 truncate text-sm leading-5 text-muted">
-            <bdi className="font-medium capitalize text-ink/80">{application.company}</bdi>
-            {application.location && <><span aria-hidden="true"> · </span><bdi>{application.location}</bdi></>}
-          </p>
-          <div className="pointer-events-auto relative z-20 flex min-w-0 flex-wrap items-center gap-1.5">
-            <StagePicker
-              application={application}
-              disabled={stageBusy}
-              busy={stageBusy}
-              onMove={stage => {
-                stageMutation.reset();
-                setPendingStage({ application, stage });
-              }}
-            />
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              aria-label={t("deleteNamed", names)}
-              onClick={() => {
-                removeMutation.reset();
-                setDeleteTarget(application);
-              }}
-            >
-              <Trash2 aria-hidden="true" />
-              {t("delete")}
-            </Button>
+      <div className={cn("pointer-events-none relative z-10 grid", listCard
+        ? "min-h-14 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+        : "gap-2")}>
+        {listCard ? <>
+          <div className="grid min-w-0 gap-1">{role}{company}</div>
+          {actions}
+        </> : <>
+          {role}
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            {company}
+            {actions}
           </div>
-        </div>
+        </>}
       </div>
     </article>;
   }
@@ -269,22 +298,30 @@ export default function Page() {
   return <section className="grid gap-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="m-0">{t("title")}</h2>
-      <Button type="button" aria-expanded={creating} onClick={toggleCreating}>
-        {creating ? <X aria-hidden="true" /> : <Plus aria-hidden="true" />}
-        {creating ? t("cancel") : t("new")}
-      </Button>
+      <Dialog open={creating} onOpenChange={open => {
+        if (createMutation.isPending) return;
+        createMutation.reset();
+        setCreating(open);
+      }}>
+        <DialogTrigger asChild>
+          <Button type="button"><Plus aria-hidden="true" />{t("new")}</Button>
+        </DialogTrigger>
+        <DialogContent
+          className="sm:max-w-2xl"
+          header={<DialogTitle className="text-[1.375rem] leading-tight capitalize sm:text-2xl">{t("new")}</DialogTitle>}
+          aria-describedby={undefined}
+        >
+          {createMutation.isError && <Alert variant="destructive">
+            <AlertDescription>{applicationErrorMessage(createMutation.error, tErrors)}</AlertDescription>
+          </Alert>}
+          <ApplicationForm
+            busy={createMutation.isPending}
+            onEdit={() => createMutation.reset()}
+            onSubmit={input => createMutation.mutate(applicationInputSchema.parse(input))}
+          />
+        </DialogContent>
+      </Dialog>
     </div>
-
-    {creating && <div className="grid gap-3 rounded-control border border-border bg-surface p-4">
-      {createMutation.isError && <Alert variant="destructive">
-        <AlertDescription>{applicationErrorMessage(createMutation.error, tErrors)}</AlertDescription>
-      </Alert>}
-      <ApplicationForm
-        busy={createMutation.isPending}
-        onEdit={() => createMutation.reset()}
-        onSubmit={input => createMutation.mutate(applicationInputSchema.parse(input))}
-      />
-    </div>}
 
     <div className="flex flex-wrap items-end gap-3">
       <Label className="search-field grid flex-1 gap-1">
@@ -326,6 +363,7 @@ export default function Page() {
     <Dialog open={selected !== null} onOpenChange={open => { if (!open) closeDetails(); }}>
       <DialogContent
         className="sm:max-w-2xl"
+        header={<DialogTitle className="text-[1.375rem] leading-tight sm:text-2xl">{t("details")}</DialogTitle>}
         aria-describedby={undefined}
         onCloseAutoFocus={event => {
           event.preventDefault();
@@ -334,9 +372,6 @@ export default function Page() {
           if (target?.isConnected) target.focus();
         }}
       >
-        <DialogHeader className="pe-10">
-          <DialogTitle className="text-xl">{t("details")}</DialogTitle>
-        </DialogHeader>
         {detail.isError ?
           <Alert variant="destructive">
             <CircleAlert aria-hidden="true" />
