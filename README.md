@@ -12,6 +12,8 @@ A hands-on project for learning how to build, deploy, and operate cloud applicat
 | Applications | Track jobs in a searchable list or board, move them between stages, add notes and review posting revisions and stage history. |
 | Documents | Upload, preview, download and delete private PDF versions. Attach an exact version to an application. The background worker extracts English and Arabic text and reports unreadable or image-only PDFs. |
 
+This branch adds opt-in offline AI coaching for exact CV and posting revisions, with an explicit keyword comparison when the local model is unavailable. See the [offline coach setup](app/qaddem/README.md#offline-ai-coach-task-112). The VM deploys independently from its published image, and live Google sign-in requires configuration on the local origin.
+
 The [tracker workspace guide](app/qaddem/README.md) covers local setup. The [roadmap review](docs/ROADMAP.md#open-qaddem-pull-requests) tracks the two open PRs for offline CV matching and verified signup and recovery.
 
 The [release plan](docs/RELEASES.md) targets a private Compose release first, followed by forwarded job alerts and then local k3s. A dedicated EC2 tracker deployment requires verified full-stack coverage and authorization under the [$0 spending policy](docs/FREE_ONLY.md). The EC2 learning stack below deploys independently from its published image.

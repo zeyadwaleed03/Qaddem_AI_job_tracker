@@ -11,6 +11,9 @@ export class DocumentProcessor {
   constructor(private readonly db: Database, private readonly storage: LocalObjectStorage) {}
 
   async process(job: Job) {
+    if (job.kind !== "DOCUMENT_EXTRACTION" || !job.documentVersionId) {
+      throw new Error("Invalid document job.");
+    }
     const version = await this.db.documentVersion.findFirstOrThrow({
       where: { id: job.documentVersionId, status: "STORED", document: { ownerId: job.ownerId } },
       select: { id: true, size: true },

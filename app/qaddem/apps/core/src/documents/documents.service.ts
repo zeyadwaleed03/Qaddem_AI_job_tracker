@@ -68,10 +68,22 @@ export class DocumentsService {
 
   async addVersion(ownerId: string, documentId: string, input: PdfVersionInput): Promise<DocumentUpload> {
     const row = await this.db.$transaction(async tx => {
-      const owned = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Document" WHERE "id" = ${documentId}::uuid AND "ownerId" = ${ownerId}::uuid FOR UPDATE`;
-      if (!owned.length) throw new NotFoundException("Document not found.");
-      const previous = await tx.documentVersion.findFirst({ where: { documentId }, orderBy: { revision: "desc" } });
-      return tx.documentVersion.create({ data: { documentId, revision: (previous?.revision ?? 0) + 1, filename: input.filename, size: input.size } });
+      // Older writers can add a version without advancing the counter.
+      // Updating the parent row serializes allocations and preserves gaps left by deletion.
+      const [allocation] = await tx.$queryRaw<{ revision: number }[]>`
+        UPDATE "Document" AS document
+        SET "nextRevision" = GREATEST(document."nextRevision", COALESCE((
+          SELECT MAX(version."revision") + 1
+          FROM "DocumentVersion" AS version
+          WHERE version."documentId" = document.id
+        ), 2)) + 1
+        WHERE document.id = ${documentId}::uuid AND document."ownerId" = ${ownerId}::uuid
+        RETURNING "nextRevision" - 1 AS revision
+      `;
+      if (!allocation) throw new NotFoundException("Document not found.");
+      return tx.documentVersion.create({
+        data: { documentId, revision: allocation.revision, filename: input.filename, size: input.size },
+      });
     });
     return this.reservation(ownerId, row);
   }
@@ -91,7 +103,7 @@ export class DocumentsService {
   async text(ownerId: string, id: string): Promise<DocumentText> {
     await this.version(ownerId, id);
     const job = await this.db.job.findFirst({
-      where: { ownerId, documentVersionId: id, status: "SUCCEEDED", documentVersion: { document: { ownerId } } },
+      where: { ownerId, kind: "DOCUMENT_EXTRACTION", documentVersionId: id, status: "SUCCEEDED", documentVersion: { document: { ownerId } } },
       select: { extractionStatus: true, extractedText: true },
     });
     if (job?.extractionStatus === "READY" && job.extractedText) {
@@ -136,39 +148,22 @@ export class DocumentsService {
   }
 
   async deleteVersion(ownerId: string, id: string) {
-    const deleted = await this.db.$transaction(async tx => {
-      const owned = await tx.documentVersion.findFirst({
-        where: { id, document: { ownerId } },
-        select: { id: true, documentId: true, revision: true, status: true },
-      });
-      if (!owned) throw new NotFoundException("Document version not found.");
+    await this.db.$transaction(async tx => {
+      // Serialize deletion and revision allocation on the same parent row.
+      const [document] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT d."id" FROM "Document" d JOIN "DocumentVersion" v ON v."documentId" = d."id"
+        WHERE v."id" = ${id}::uuid AND d."ownerId" = ${ownerId}::uuid FOR UPDATE OF d
+      `;
+      if (!document) throw new NotFoundException("Document version not found.");
 
-      await tx.$executeRaw`SELECT "id" FROM "Document" WHERE "id" = ${owned.documentId}::uuid AND "ownerId" = ${ownerId}::uuid FOR UPDATE`;
-      await tx.documentVersion.delete({ where: { id: owned.id } });
-
-      const remaining = await tx.documentVersion.findMany({
-        where: { documentId: owned.documentId },
-        select: { id: true },
-        orderBy: [{ revision: "asc" }, { createdAt: "asc" }, { id: "asc" }],
-      });
-
-      if (remaining.length === 0) {
-        await tx.document.delete({ where: { id: owned.documentId } });
-      } else {
-        const offset = remaining.length + 1000;
-        for (const [index, version] of remaining.entries()) {
-          await tx.documentVersion.update({ where: { id: version.id }, data: { revision: offset + index + 1 } });
-        }
-        for (const [index, version] of remaining.entries()) {
-          await tx.documentVersion.update({ where: { id: version.id }, data: { revision: index + 1 } });
-        }
-      }
-
-      return owned;
+      // DELETE waits for any in-flight upload holding the version row lock.
+      const deleted = await tx.documentVersion.deleteMany({ where: { id, documentId: document.id } });
+      if (!deleted.count) throw new NotFoundException("Document version not found.");
+      const remaining = await tx.documentVersion.count({ where: { documentId: document.id } });
+      if (!remaining) await tx.document.delete({ where: { id: document.id } });
     });
 
-    if (deleted.status === "STORED") {
-      await this.storage.delete(deleted.id);
-    }
+    // Pending uploads can leave an object if their metadata transaction fails.
+    await this.storage.delete(id);
   }
 }

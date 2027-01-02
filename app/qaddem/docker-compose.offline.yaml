@@ -1,0 +1,53 @@
+services:
+  core:
+    environment:
+      QADDEM_OFFLINE_COACH: "1"
+    networks:
+      default:
+      coach-private:
+
+  coach-model:
+    image: ghcr.io/ggml-org/llama.cpp:server@sha256:f4f011fbe563d864a1cac994d9f12962c58ce6b2cc62eaf75da758a85e2fb6b2
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - >-
+        echo "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5  /models/qwen3.gguf" |
+        sha256sum -c - &&
+        exec /app/llama-server "$$@"
+      - llama-server
+    command:
+      - --model
+      - /models/qwen3.gguf
+      - --alias
+      - qwen3-1.7b-q4-k-m-daeb8e2
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --ctx-size
+      - "4096"
+      - --parallel
+      - "1"
+      - --threads
+      - "3"
+      - --n-gpu-layers
+      - "0"
+      - --no-webui
+      - --log-disable
+      - --offline
+    cpus: 3
+    mem_limit: 1900m
+    volumes:
+      - type: bind
+        source: ${QADDEM_OFFLINE_MODEL_FILE:?Set QADDEM_OFFLINE_MODEL_FILE to the local Qwen GGUF file}
+        target: /models/qwen3.gguf
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      coach-private:
+
+networks:
+  coach-private:
+    internal: true

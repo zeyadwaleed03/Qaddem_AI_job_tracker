@@ -1,6 +1,6 @@
 # Qaddem local workspace
 
-Qaddem runs a Next.js frontend, NestJS core, PostgreSQL 17 and Prisma 7 in a local Compose project separate from the Express VM. The private workspace supports password and configured Google sign-in, the application board and list, and versioned CV PDFs with English and Arabic text previews. Keep data synthetic through the recovery and privacy release checks.
+Qaddem runs a Next.js frontend, NestJS core, PostgreSQL 17 and Prisma 7 in a local Compose project separate from the Express VM. The private workspace supports password and configured Google sign-in, the application board and list, versioned CV PDFs with English and Arabic text previews, and opt-in offline AI coaching with a keyword comparison fallback. Keep data synthetic through the recovery and privacy release checks.
 
 See the [roadmap review](../../docs/ROADMAP.md#open-qaddem-pull-requests) for offline CV matching and public-account rehearsal on their respective PR branches.
 
@@ -12,7 +12,7 @@ From the repository root, with Docker Engine and Compose installed, run
 docker compose -f app/qaddem/docker-compose.dev.yaml up --build --wait
 ```
 
-Open [Qaddem](http://localhost:3000). The home route sends signed-out users to `/login` and signed-in users to `/applications`. The **More** menu opens the dashboard and feature pages. On `main`, AI Coach, Discovery and Notifications are previews. Only the web container publishes a port, bound to IPv4 loopback. The web server routes [core health](http://localhost:3000/api/healthz) to core:3001 over the project network. [Web health](http://localhost:3000/healthz) is independent.
+Open [Qaddem](http://localhost:3000). The home route sends signed-out users to `/login` and signed-in users to `/applications`. The **More** menu opens the dashboard and feature pages. AI Coach supports offline and keyword comparisons, while Discovery and Notifications remain previews. Only the web container publishes a port, bound to IPv4 loopback. The web server routes [core health](http://localhost:3000/api/healthz) to core:3001 over the project network. [Web health](http://localhost:3000/healthz) is independent.
 
 Run the integration tests with Node.js 22 from the workspace directory, then stop the stack when finished.
 
@@ -33,7 +33,7 @@ Provision the single owner from a terminal in app/qaddem/ after startup. The com
 python3 -c 'import getpass,json; print(json.dumps({"email":getpass.getpass("Owner email: "), "password":getpass.getpass("Password: ")}))' | docker compose -f docker-compose.dev.yaml exec -T core node apps/core/dist/auth/provision.js
 ```
 
-Sign in at http://localhost:3000. This is the default expected origin. If you previously set PUBLIC_ORIGIN to another address, unset it or update it to http://localhost:3000 before starting Compose. Sessions expire after eight hours and logout revokes the current session. Login allows five attempts per minute across the single local core process. This limiter resets on restart. For a hosted deployment, configure PUBLIC_ORIGIN to the HTTPS origin and enforce an appropriate shared or edge rate limit before public exposure.
+Sign in at http://localhost:3000. This is the default expected origin. If you previously set PUBLIC_ORIGIN to another address, unset it or update it to http://localhost:3000 before starting Compose. The protected workspace provides real Applications, Documents and AI Coach workflows; discovery and notifications remain planned previews. Sessions expire after eight hours and logout revokes the current session. Login allows five attempts per minute across the single local core process. This limiter resets on restart. For a hosted deployment, configure PUBLIC_ORIGIN to the HTTPS origin and enforce an appropriate shared or edge rate limit before public exposure.
 
 The sign-in form displays the API's authentication errors, including the expected application address when an origin is rejected (403), incorrect credentials (401) and rate limits (429). Use the exact address shown in the origin error. Unexpected server and network failures appear with safe messages. Credentials and owner records are excluded from login logs.
 
@@ -90,7 +90,7 @@ The [persistence test](checks/persistence.mjs) starts a separate temporary Compo
 
 ## Client server state
 
-TanStack Query handles session and preview reads, login/logout mutations, loading and error states, and cache cleanup. Native fetch provides same-origin HTTP transport. Run the client-state tests from the workspace with `corepack pnpm --filter @qaddem/web test`. Docker builds run these tests before compiling.
+TanStack Query handles session and workspace reads, login/logout mutations, loading and error states, and cache cleanup. Native fetch provides same-origin HTTP transport. Run the client-state tests from the workspace with `corepack pnpm --filter @qaddem/web test`. Docker builds run these tests before compiling.
 
 ## Frontend design foundation (FE-01)
 
@@ -204,13 +204,13 @@ FE-03 adds light, dark and system preference controls. Run `node checks/theme-br
 
 Shared Zod schemas and inferred TypeScript types live in feature folders under packages/contracts/ and are exported through the package root barrel. NestJS uses decorated DTO classes under each feature's dto/ directory for request validation. The global ValidationPipe rejects extra fields and invalid payloads. Keep Prisma models internal and map HTTP response data to the shared wire types. Treat unknown JSON, caught errors and provider parameters as untrusted inputs and narrow them at the boundary.
 
-The applications page provides list and board views, search and stage filtering, manual capture, editing, stage moves, notes and posting/stage history. Its API client parses shared response schemas and TanStack Query refreshes list/detail caches after writes. Sign-out clears private application data.
+The applications page provides list and board views, search and stage filtering, manual capture, editing, stage moves, notes and posting/stage history. Compact cards use clear role/company typography, capitalize company and role display, open details in an accessible modal, and place a destructive delete action beside each card's stage selector; delete has its own confirmation dialog and stage moves also ask for confirmation. The details modal scrolls inside an inset container with a styled scrollbar so its border stays intact, and it omits the duplicated company/role heading because those values appear in the fields. Saving, creating, note and CV updates and deletion show pending labels and localized toast feedback. The shared Zod contracts validate fields inline with `aria-invalid` and `aria-describedby` messages, and clearing saved posting text blocks saving without deleting or replacing its revision. Its API client parses shared response schemas and TanStack Query refreshes list/detail caches after writes. Sign-out clears private application data.
 
 ## Private CV storage
 
-The CV library reserves a document version, then uploads PDF bytes through a signed owner-bound URL. Each reservation specifies a filename and exact byte size up to 5 MiB. Core verifies request content type, size, PDF header and EOF marker before storing it on the document-objects volume. Links expire after five minutes and restart invalidates them. Stored versions cannot be overwritten. The application detail view can attach any stored version belonging to the current owner. New CV versions leave earlier application references intact.
+The CV library reserves a document version, then uploads PDF bytes through a signed owner-bound URL. Each reservation specifies a filename and exact byte size up to 5 MiB. Core verifies request content type, size, PDF header and EOF marker before storing it on the document-objects volume. Links expire after five minutes and restart invalidates them. Stored versions cannot be overwritten. The application detail view can attach any stored version belonging to the current owner. New CV versions leave earlier application references intact. Deleting a version removes its matches and detaches it from applications. Surviving revision numbers stay fixed and new uploads never reuse a deleted revision number within that CV.
 
-The local adapter stores objects on a private filesystem volume. S3-compatible storage is a later exercise. The background document job extracts PDF text locally. In **Documents**, use the file picker to upload the first CV and then add versions to its history. Confirm **Delete** on a version to remove its PDF and clear any application attachment to that version. Remaining versions are renumbered. Deleting the last version removes the CV entry. Full account export, deletion and recovery are release tasks. Keep personal CVs out of Git and use synthetic files in fixtures.
+The local adapter stores objects on a private filesystem volume. S3-compatible storage is a later exercise. The background document job extracts PDF text locally. In **Documents**, use the file picker to upload the first CV and then add versions to its history. Confirm **Delete** on a version to remove its PDF and clear any application attachment to that version. Surviving versions keep their revision numbers, and new uploads do not reuse a deleted number. Deleting the last version removes the CV entry. Full account export, deletion and recovery are release tasks. Keep personal CVs out of Git and use synthetic files in fixtures.
 
 ## Durable document jobs (Task 1.9)
 
@@ -260,3 +260,76 @@ TanStack Query cache clears on sign-out. Use the synthetic PDFs in
 and Arabic text, and the scan contains a raster image with no text layer.
 Run the persistence suite and `node checks/applications-browser.mjs` on an
 isolated Compose stack. The latter requires a fresh synthetic owner.
+
+## Offline AI Coach (Task 1.12)
+
+Open **Compare CV** in an application’s details or open **AI Coach** from the
+workspace navigation. The shortcut selects the application and its attached CV
+when extracted text is ready. Choose the exact CV version and posting revision.
+A new offline match saves its English or Arabic explanation in the interface
+language selected at submission. Evidence excerpts retain their original text.
+If offline AI is unavailable or a match fails, **Compare keywords** is a
+separate action. History labels offline AI, keyword comparisons and older
+simulations.
+
+### Enable local inference
+
+Ordinary Compose startup supports keyword comparisons. To opt into offline
+AI, download the pinned [Qwen3 1.7B Q4_K_M model file][qwen-gguf] to a local
+path outside Git and verify the SHA-256 digest below.
+
+```text
+d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5
+```
+
+Point the offline Compose override at that absolute path.
+
+```bash
+export QADDEM_OFFLINE_MODEL_FILE=/absolute/path/to/Qwen3-1.7B-Q4_K_M.gguf
+docker compose -f docker-compose.dev.yaml -f docker-compose.offline.yaml up --build --wait
+```
+
+The pinned llama.cpp container uses CPU inference and accepts connections only
+on a private Compose network shared with Core. It mounts the model read-only,
+publishes no port, and makes no hosted inference requests. It has a single
+inference slot, a 4,096-token context window and a 1,900 MiB memory limit. Core
+uses up to the first 3,200 characters of each input and bounds each inference
+attempt to 75 seconds. The model selects concrete requirements from the
+posting. Core removes terms absent from the source, checks for whole-phrase
+evidence in the CV excerpts, and builds the score and localized explanation
+from that comparison. It does not infer skills from synonyms or related
+experience. Keep the origin, model file and stack on the local machine.
+
+[qwen-gguf]: https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/blob/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf
+
+### API and verification
+
+`GET /api/ai-coach/availability` reports local model readiness. To start a
+match, post the exact `applicationId`, `cvVersionId`, `postingRevisionId`,
+`mode` (`OFFLINE` or `KEYWORDS`) and `language` (`en` or `ar`) to
+`/api/ai-coach/matches`. Legacy requests without mode or language still use
+simulation and may omit the posting revision to select the latest. Record access
+is owner-scoped. The application lock and unique input fingerprint keep
+duplicate submissions on one job. Completed results are reused only for the
+same inputs, mode, model, prompt version and language.
+
+Match history uses the existing list and read endpoints. The retry endpoint
+requeues retriable failures. Match jobs and document extraction run in separate
+worker slots so a long match does not hold up an upload. The job lease fences
+late writes and Core keeps raw input and output text out of logs.
+
+Run the isolated database checks with `node --test checks/persistence.mjs`.
+Against a fresh isolated stack with a synthetic owner, pass
+`QADDEM_SYNTHETIC_PASSWORD` and run `node checks/ai-coach-browser.mjs` for the
+keyword path. With the offline override and model ready, also set
+`QADDEM_EXPECT_OFFLINE=1` to check real English and Arabic matches. Set
+`QADDEM_SMOKE_ORIGIN` and the stack’s `PUBLIC_ORIGIN` to the same loopback
+origin when the isolated web port differs from 3000.
+
+Run the synthetic English, Arabic and mixed-language benchmark after the model
+is ready.
+
+```bash
+docker compose -f docker-compose.dev.yaml -f docker-compose.offline.yaml \
+  exec -T core node - < checks/offline-coach-benchmark.cjs
+```

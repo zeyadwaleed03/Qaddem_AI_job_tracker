@@ -22,6 +22,24 @@ test("only web publishes a host port and it is loopback-only", () => {
   }
 });
 
+test("offline inference is opt-in and isolated to the private coach network", () => {
+  assert.equal(services["coach-model"], undefined);
+  const offline = JSON.parse(execFileSync("docker", [
+    "compose", "-f", "docker-compose.dev.yaml", "-f", "docker-compose.offline.yaml", "config", "--format", "json",
+  ], { env: {
+    ...process.env, COMPOSE_DISABLE_ENV_FILE: "true", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "",
+    QADDEM_OFFLINE_MODEL_FILE: "/synthetic-model/qwen3.gguf",
+  } }));
+  assert.equal(offline.networks["coach-private"].internal, true);
+  assert.equal(offline.services.core.environment.QADDEM_OFFLINE_COACH, "1");
+  assert.deepEqual(Object.keys(offline.services["coach-model"].networks), ["coach-private"]);
+  assert.equal(offline.services.web.networks["coach-private"], undefined);
+  assert.deepEqual(offline.services["coach-model"].ports ?? [], []);
+  const [modelFile] = offline.services["coach-model"].volumes;
+  assert.equal(modelFile.read_only, true);
+  assert.equal(modelFile.target, "/models/qwen3.gguf");
+});
+
 test("Compose injects OAuth environment file values only into core", (t) => {
   const directory = mkdtempSync(join(tmpdir(), "qaddem-oauth-test-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -169,8 +187,10 @@ test("onboarding status is private", async () => {
 });
 
 test("the web proxy enforces authentication", async () => {
-  const response = await fetch(origin + "/api/applications");
-  assert.equal(response.status, 401);
+  for (const path of ["applications", "documents", "jobs", "ai-coach/availability", "ai-coach/matches"]) {
+    const response = await fetch(origin + "/api/" + path);
+    assert.equal(response.status, 401, path);
+  }
 });
 
 test("internal readiness is not published through web", async () => {

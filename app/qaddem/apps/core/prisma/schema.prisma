@@ -35,17 +35,19 @@ model Application {
   postingRevisions PostingRevision[]
   notes            ApplicationNote[]
   stageHistory     StageChange[]
+  matchAnalyses    MatchAnalysis[]
 
   @@index([ownerId, createdAt])
 }
 
 model PostingRevision {
-  id            String      @id @default(uuid()) @db.Uuid
-  applicationId String      @db.Uuid
+  id            String          @id @default(uuid()) @db.Uuid
+  applicationId String          @db.Uuid
   revision      Int
   text          String
-  createdAt     DateTime    @default(now())
-  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  createdAt     DateTime        @default(now())
+  application   Application     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  matchAnalyses MatchAnalysis[]
 
   @@unique([applicationId, revision])
 }
@@ -73,14 +75,15 @@ model StageChange {
 }
 
 model Owner {
-  id           String    @id @default(uuid()) @db.Uuid
-  singleton    Int?      @unique
-  email        String    @unique
-  passwordHash String?
-  onboardingCompleted Boolean @default(false)
-  sessions     Session[]
-  googleIdentity GoogleIdentity?
-  jobs Job[]
+  id                  String          @id @default(uuid()) @db.Uuid
+  singleton           Int?            @unique
+  email               String          @unique
+  passwordHash        String?
+  onboardingCompleted Boolean         @default(false)
+  sessions            Session[]
+  googleIdentity      GoogleIdentity?
+  jobs                Job[]
+  matchAnalyses       MatchAnalysis[]
 }
 
 model Session {
@@ -144,23 +147,25 @@ model Document {
   ownerId   String            @db.Uuid
   title     String
   createdAt DateTime          @default(now())
+  nextRevision Int              @default(2)
   versions  DocumentVersion[]
 
   @@index([ownerId])
 }
 
 model DocumentVersion {
-  id           String         @id @default(uuid()) @db.Uuid
-  documentId   String         @db.Uuid
-  revision     Int
-  filename     String
-  size         Int
-  status       DocumentStatus @default(PENDING)
-  createdAt    DateTime       @default(now())
-  storedAt     DateTime?
-  document     Document       @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  applications Application[]
-  job Job?
+  id            String          @id @default(uuid()) @db.Uuid
+  documentId    String          @db.Uuid
+  revision      Int
+  filename      String
+  size          Int
+  status        DocumentStatus  @default(PENDING)
+  createdAt     DateTime        @default(now())
+  storedAt      DateTime?
+  document      Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  applications  Application[]
+  job           Job?
+  matchAnalyses MatchAnalysis[]
 
   @@unique([documentId, revision])
 }
@@ -178,23 +183,66 @@ enum PdfExtractionStatus {
   INVALID_PDF
 }
 
+enum JobKind {
+  DOCUMENT_EXTRACTION
+  MATCH_ANALYSIS
+}
+
 model Job {
-  id                String          @id @default(uuid()) @db.Uuid
-  ownerId           String          @db.Uuid
-  documentVersionId String          @unique @db.Uuid
-  status            JobStatus       @default(QUEUED)
-  attempts          Int             @default(0)
-  availableAt       DateTime        @default(now())
-  leaseToken        String?         @db.Uuid
+  id                String               @id @default(uuid()) @db.Uuid
+  ownerId           String               @db.Uuid
+  kind              JobKind              @default(DOCUMENT_EXTRACTION)
+  documentVersionId String?              @unique @db.Uuid
+  matchAnalysisId   String?              @unique @db.Uuid
+  status            JobStatus            @default(QUEUED)
+  attempts          Int                  @default(0)
+  availableAt       DateTime             @default(now())
+  leaseToken        String?              @db.Uuid
   leaseExpiresAt    DateTime?
   checksum          String?
   extractionStatus  PdfExtractionStatus?
   extractedText     String?
   failure           String?
-  owner             Owner           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  documentVersion   DocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Cascade)
+  owner             Owner                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  documentVersion   DocumentVersion?     @relation(fields: [documentVersionId], references: [id], onDelete: Cascade)
+  matchAnalysis     MatchAnalysis?       @relation(fields: [matchAnalysisId], references: [id], onDelete: Cascade)
 
   @@index([status, availableAt])
   @@index([status, leaseExpiresAt])
   @@index([ownerId])
+}
+
+enum MatchMode {
+  SIMULATION
+  KEYWORDS
+  OFFLINE
+}
+
+enum MatchLanguage {
+  en
+  ar
+}
+
+model MatchAnalysis {
+  id                String          @id @default(uuid()) @db.Uuid
+  ownerId           String          @db.Uuid
+  applicationId     String          @db.Uuid
+  cvVersionId       String          @db.Uuid
+  postingRevisionId String          @db.Uuid
+  mode              MatchMode       @default(SIMULATION)
+  language          MatchLanguage?
+  model             String
+  promptVersion     String
+  inputHash         String
+  result            Json?
+  createdAt         DateTime        @default(now())
+  completedAt       DateTime?
+  owner             Owner           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  application       Application     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  cvVersion         DocumentVersion @relation(fields: [cvVersionId], references: [id], onDelete: Cascade)
+  postingRevision   PostingRevision @relation(fields: [postingRevisionId], references: [id], onDelete: Cascade)
+  job               Job?
+
+  @@unique([ownerId, applicationId, cvVersionId, postingRevisionId, inputHash], map: "MatchAnalysis_input_identity_key")
+  @@index([ownerId, applicationId, createdAt])
 }

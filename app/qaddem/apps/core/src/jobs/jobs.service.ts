@@ -1,16 +1,15 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
-import type { DocumentJob } from "@qaddem/contracts";
+import type { DocumentJob, MatchFailure, MatchResult } from "@qaddem/contracts";
 import type { PdfTextResult } from "../documents/pdf-text";
 import { Database } from "../database";
-import type { Job, Prisma } from "../generated/prisma/client";
+import type { Job, JobKind, Prisma } from "../generated/prisma/client";
 
 const maxAttempts = 3;
 const leaseSeconds = 30;
+const matchLeaseSeconds = 90;
 
-type JobSummary = Pick<Job, "id" | "documentVersionId" | "status" | "attempts" | "failure" | "extractionStatus">;
-
-function serialize(job: JobSummary): DocumentJob {
+function serialize(job: Pick<Job, "id" | "status" | "attempts" | "failure" | "extractionStatus"> & { documentVersionId: string }): DocumentJob {
   return {
     id: job.id, documentVersionId: job.documentVersionId, status: job.status,
     attempts: job.attempts, extractionStatus: job.extractionStatus,
@@ -24,21 +23,29 @@ export class JobsService {
 
   enqueue(tx: Prisma.TransactionClient, ownerId: string, documentVersionId: string) {
     return tx.job.createMany({
-      data: { ownerId, documentVersionId },
+      data: { ownerId, kind: "DOCUMENT_EXTRACTION", documentVersionId },
       skipDuplicates: true,
     });
   }
 
   async list(ownerId: string): Promise<DocumentJob[]> {
     const jobs = await this.db.job.findMany({
-      where: { ownerId, documentVersion: { document: { ownerId } } },
+      where: {
+        ownerId, kind: "DOCUMENT_EXTRACTION", documentVersionId: { not: null },
+        documentVersion: { document: { ownerId } },
+      },
       select: { id: true, documentVersionId: true, status: true, attempts: true, failure: true, extractionStatus: true },
     });
-    return jobs.map(serialize);
+    return jobs.flatMap(job => job.documentVersionId
+      ? [serialize({ ...job, documentVersionId: job.documentVersionId })]
+      : []);
   }
 
   async retry(ownerId: string, id: string) {
-    const where = { id, ownerId, documentVersion: { status: "STORED" as const, document: { ownerId } } };
+    const where = {
+      id, ownerId, kind: "DOCUMENT_EXTRACTION" as const,
+      documentVersion: { status: "STORED" as const, document: { ownerId } },
+    };
     const updated = await this.db.job.updateMany({
       where: { ...where, status: "FAILED" },
       data: { status: "QUEUED", attempts: 0, availableAt: new Date(), failure: null, checksum: null, extractionStatus: null, extractedText: null },
@@ -48,10 +55,10 @@ export class JobsService {
     throw new ConflictException("Only failed jobs can be retried.");
   }
 
-  async claim(): Promise<Job | undefined> {
+  async claim(kind?: JobKind): Promise<Job | undefined> {
     // Exhausted claims must become visible for review even when the previous process died.
     await this.db.job.updateMany({
-      where: { status: "RUNNING", attempts: maxAttempts, leaseExpiresAt: { lte: new Date() } },
+      where: { kind, status: "RUNNING", attempts: maxAttempts, leaseExpiresAt: { lte: new Date() } },
       data: { status: "FAILED", failure: "LEASE_EXPIRED", leaseToken: null, leaseExpiresAt: null },
     });
     const token = randomUUID();
@@ -59,13 +66,17 @@ export class JobsService {
       WITH candidate AS (
         SELECT "id" FROM "Job"
         WHERE "attempts" < ${maxAttempts}
+          AND (${kind ?? null}::"JobKind" IS NULL OR "kind" = ${kind ?? null}::"JobKind")
           AND (("status" = 'QUEUED' AND "availableAt" <= CURRENT_TIMESTAMP)
             OR ("status" = 'RUNNING' AND "leaseExpiresAt" <= CURRENT_TIMESTAMP))
         ORDER BY "availableAt", "id" LIMIT 1 FOR UPDATE SKIP LOCKED
       )
       UPDATE "Job" j SET "status" = 'RUNNING', "attempts" = j."attempts" + 1,
         "leaseToken" = ${token}::uuid,
-        "leaseExpiresAt" = CURRENT_TIMESTAMP + ${leaseSeconds} * INTERVAL '1 second',
+        "leaseExpiresAt" = CURRENT_TIMESTAMP
+          + CASE WHEN j."kind" = 'MATCH_ANALYSIS'
+              THEN ${matchLeaseSeconds}::int ELSE ${leaseSeconds}::int
+            END * INTERVAL '1 second',
         "failure" = NULL
       FROM candidate WHERE j."id" = candidate."id" RETURNING j.*
     `;
@@ -78,18 +89,36 @@ export class JobsService {
 
   async succeed(job: Job, result: PdfTextResult & { checksum: string }) {
     return this.db.job.updateMany({
-      where: this.activeClaim(job),
+      where: { ...this.activeClaim(job), kind: "DOCUMENT_EXTRACTION" },
       data: { status: "SUCCEEDED", checksum: result.checksum, extractionStatus: result.status, extractedText: result.text, leaseToken: null, leaseExpiresAt: null, failure: null },
     });
   }
 
-  async fail(job: Job) {
+  async succeedMatch(job: Job, result: MatchResult) {
+    if (job.kind !== "MATCH_ANALYSIS" || !job.matchAnalysisId) return { count: 0 };
+    return this.db.$transaction(async tx => {
+      const updated = await tx.job.updateMany({
+        where: { ...this.activeClaim(job), kind: "MATCH_ANALYSIS" },
+        data: { status: "SUCCEEDED", leaseToken: null, leaseExpiresAt: null, failure: null },
+      });
+      if (!updated.count) return { count: 0 };
+      const stored = await tx.matchAnalysis.updateMany({
+        where: { id: job.matchAnalysisId!, ownerId: job.ownerId },
+        data: { result: result as Prisma.InputJsonValue, completedAt: new Date() },
+      });
+      if (!stored.count) throw new Error("Match analysis not found.");
+      return { count: stored.count };
+    });
+  }
+
+  async fail(job: Job, failure: MatchFailure = "PROCESSING_FAILED") {
+    const shouldRetryAutomatically = failure === "PROCESSING_FAILED" && job.attempts < maxAttempts;
     return this.db.job.updateMany({
       where: this.activeClaim(job),
       data: {
-        status: job.attempts >= maxAttempts ? "FAILED" : "QUEUED",
+        status: shouldRetryAutomatically ? "QUEUED" : "FAILED",
         availableAt: new Date(Date.now() + 1000 * 2 ** job.attempts),
-        leaseToken: null, leaseExpiresAt: null, failure: "PROCESSING_FAILED",
+        leaseToken: null, leaseExpiresAt: null, failure,
       },
     });
   }

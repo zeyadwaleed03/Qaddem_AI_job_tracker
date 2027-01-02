@@ -16,6 +16,7 @@ Initially one allowlisted owner signs in with email/password or Google OAuth, tr
 - Show a searchable board and list with Wishlist, Applied, Screening, Interview, Offer, Rejected and Withdrawn. Record each change in the timeline. Start with company, role, link, source, location, posting text, notes and dates.
 - Upload and version text-based English and Arabic PDFs, inspect extracted text, attach a specific version and request a match. Show strengths, missing skills, keywords and evidence. Keep previous results tied to their original inputs.
 - Ask before sending minimized text to a hosted model. Display pending, failed and completed states. A declined request, exhausted budget or unavailable provider leaves the board usable.
+- The first real coach integration runs locally. Start it from AI Coach or from an application with **Compare CV**. Use the selected interface language for new explanations and preserve evidence in its source language. If offline inference is unavailable, let the owner choose a labeled keyword comparison.
 - Support JSON export, CSV tables, original file download and deletion across PostgreSQL and storage. Use synthetic data through the restore and privacy checks.
 
 DOCX and OCR are outside v1. For scanned or unreadable files, explain how to upload a text-based PDF.
@@ -75,9 +76,9 @@ The pnpm workspace contains Next.js web, NestJS core and shared TypeScript contr
 | Module | Interface |
 | --- | --- |
 | Identity | /api/auth for login, account linking, sessions and deletion |
-| Applications | /api/applications for board, timeline and match requests |
+| Applications | /api/applications for board, posting revisions and timeline |
 | Documents | /api/documents for private uploads and version history |
-| AI coach | /api/ai-coach for match results, prompts and usage |
+| AI coach | /api/ai-coach for match requests and results, with prompts and usage in later tasks |
 | Discovery | /api/discovery for profiles, intake, inbox and triage |
 | Notifications | /api/notifications for delivery preferences and reminders |
 | Jobs | Internal durable processing and retry state |

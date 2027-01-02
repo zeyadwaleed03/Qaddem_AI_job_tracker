@@ -16,7 +16,7 @@ async function verify() {
       assert.equal(version.status, "STORED");
       assert.deepEqual(await stored.get(version.id), expected[version.revision - 1]);
     }
-    const jobs = await db.job.findMany({ where: { ownerId: owner.id } });
+    const jobs = await db.job.findMany({ where: { ownerId: owner.id, kind: "DOCUMENT_EXTRACTION" } });
     assert.equal(jobs.length, 5);
     assert.ok(jobs.every(job => job.status === "SUCCEEDED" && job.checksum));
     assert.equal(jobs.filter(job => job.extractionStatus === "READY").length, 3);
